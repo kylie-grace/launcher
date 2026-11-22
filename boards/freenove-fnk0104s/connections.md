@@ -1,8 +1,10 @@
 # Freenove FNK0104S — experimental
 
 This profile targets the **4-inch** board, not the FNK0104B 2.8-inch or
-FNK0104N 3.5-inch models. No physical board has been connected or tested in this
-project. All values below are source evidence, not measurements.
+FNK0104N 3.5-inch models. Read-only USB inspection confirmed an ESP32-S3 rev0.2,
+16 MB flash and 8 MB embedded PSRAM on the owner's board. PCB revision and all
+display/touch/SD functions still require physical validation. Pin values below
+come from source and official hardware documents, not electrical measurements.
 
 The pinout matches Launcher's ES3C40P. Reuse `boards/ES3C28P/interface.cpp`,
 the FT6X36 shared HAL (SensorLib), Arduino_GFX ST7796 through DisplayDrivers,
@@ -10,7 +12,7 @@ the backlight HAL, and existing 4-bit SD_MMC support. No new driver or bootloade
 
 | Function | GPIO / configuration |
 | --- | --- |
-| MCU / memory | ESP32-S3, expected 16 MB flash, 8 MB octal PSRAM; qio_opi |
+| MCU / memory | ESP32-S3, detected 16 MB flash, 8 MB embedded PSRAM; qio_opi |
 | Display | ST7796-family, portrait 320 x 480; rotation 1 gives 480 x 320 |
 | SPI MOSI / MISO / SCK / CS / DC | 11 / 13 / 12 / 10 / 46 |
 | Display reset / backlight | no GPIO reset (-1) / 45, active high |
@@ -25,17 +27,18 @@ Display SPI and SD_MMC are separate buses. The shared interface keeps TFT CS
 high during initial setup, disables audio, extinguishes the RGB LED, sets BOOT
 as input pull-up, then initializes touch and backlight after display startup.
 The existing touch transforms match FM1 Buddy's rotation-1 swap-X/Y and mirror-Y
-orientation, but corner/edge coordinates require physical validation. The shared
-touch mirror currently uses dimension minus coordinate (review the outermost
-pixel during testing). The shared interface raises touch threshold to 40.
+orientation. The FT6X36 mirror now uses dimension minus one minus coordinate for
+its zero-based pixels; corner/edge coordinates still require physical validation.
+The shared interface raises touch threshold to 40.
 The interface explicitly releases retained backlight/touch-reset GPIO holds
 before initialization. FM1 Buddy holds those pads across deep sleep; a wake into
 Launcher must reclaim them. This handoff remains untested on physical hardware.
 
 The Freenove README labels FNK0104S as ST7789; FM1 Buddy's dedicated `cyd-s3-4`
-configuration uses ST7796, and the vendor ships an ST7796S datasheet. Do not pick
-an ST7789 driver from the README label alone. Verify the vendor setup archive,
-schematic, board revision and actual display before flashing.
+configuration and official FNK0104S setup archive both select ST7796. The official
+four-inch schematic agrees with the pin mapping above. Do not pick an ST7789
+driver from the README label alone. Board revision and actual display operation
+remain to be verified before hardware acceptance.
 
 ## Sources inspected on 2026-11-22
 
@@ -62,8 +65,9 @@ The upstream keyboot source at `myLibBuilder` commit
 SDK release) gates configured keys on `on_key_gpio > 0`, excluding this board's
 GPIO0. The profile therefore does not expose a configurable keyboot setting.
 The same source enters the Launcher test partition on power-on and, by default,
-deep-sleep wake. Correlate source with the actual built SDK bootloader and test
-those routes before relying on them to recover a failed application.
+deep-sleep wake. The retained SDK ELF regenerates an identical candidate
+bootloader, and disassembly confirms the GPIO gate. Test these routes physically
+before relying on them to recover a failed application.
 GPIO0 held at power-on can enter ROM download mode; document the timing and
 distinguish ROM recovery from Launcher recovery. A compiled image alone proves
 neither route. Preserve a full verified flash and SD backup before approval to
