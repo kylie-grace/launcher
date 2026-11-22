@@ -1,0 +1,68 @@
+# Freenove FNK0104S — experimental
+
+This profile targets the **4-inch** board, not the FNK0104B 2.8-inch or
+FNK0104N 3.5-inch models. No physical board has been connected or tested in this
+project. All values below are source evidence, not measurements.
+
+The pinout matches Launcher's ES3C40P. Reuse `boards/ES3C28P/interface.cpp`,
+the FT6X36 shared HAL (SensorLib), Arduino_GFX ST7796 through DisplayDrivers,
+the backlight HAL, and existing 4-bit SD_MMC support. No new driver or bootloader.
+
+| Function | GPIO / configuration |
+| --- | --- |
+| MCU / memory | ESP32-S3, expected 16 MB flash, 8 MB octal PSRAM; qio_opi |
+| Display | ST7796-family, portrait 320 x 480; rotation 1 gives 480 x 320 |
+| SPI MOSI / MISO / SCK / CS / DC | 11 / 13 / 12 / 10 / 46 |
+| Display reset / backlight | no GPIO reset (-1) / 45, active high |
+| Touch | FT6336-family, I2C 0x38 |
+| SDA / SCL / reset / interrupt | 16 / 15 / 18 / 17 |
+| SD_MMC CLK / CMD / D0 / D1 / D2 / D3 | 38 / 40 / 39 / 41 / 48 / 47 |
+| BOOT / RGB LED / battery divider ADC | 0 active low / WS2812 42 / 9 |
+| Audio enable | 1, held high by shared interface (audio disabled) |
+| Native USB | ESP32-S3 D- 19 / D+ 20; verify actual unit and cable |
+
+Display SPI and SD_MMC are separate buses. The shared interface keeps TFT CS
+high during initial setup, disables audio, extinguishes the RGB LED, sets BOOT
+as input pull-up, then initializes touch and backlight after display startup.
+The existing touch transforms match FM1 Buddy's rotation-1 swap-X/Y and mirror-Y
+orientation, but corner/edge coordinates require physical validation. The shared
+touch mirror currently uses dimension minus coordinate (review the outermost
+pixel during testing). The shared interface raises touch threshold to 40.
+
+The Freenove README labels FNK0104S as ST7789; FM1 Buddy's dedicated `cyd-s3-4`
+configuration uses ST7796, and the vendor ships an ST7796S datasheet. Do not pick
+an ST7789 driver from the README label alone. Verify the vendor setup archive,
+schematic, board revision and actual display before flashing.
+
+## Sources inspected on 2026-11-22
+
+- [FM1 Buddy platformio.ini](https://github.com/konsumer/fm1buddy/blob/5077872f0e6a5ffbc1bfa087a69e84f4ec717ef8/platformio.ini)
+  and `src/s3/display.cpp`, `src/s3/touch.cpp`: working upstream implementation.
+  GPL-3.0-only; no driver source copied into this MIT repository.
+- [Freenove official hardware](https://github.com/Freenove/Freenove_ESP32_S3_Display/tree/90004f874ed567b3c09d534d021172cb716e61a1):
+  README, datasheets, FNK0104S library/setup archive and 4-inch schematic.
+  Vendor repository declares CC BY-NC-SA 3.0; reference originals are kept outside
+  this repository. No schematic, branding or vendor driver is redistributed here.
+- Launcher `boards/ES3C28P/ES3C40P.ini`, `boards/ES3C28P/interface.cpp` and
+  `src/hal/README.md` at upstream `6b432e4e185ceaebad14fb902d750d699b380bbd`.
+
+## Bring-up and recovery gates
+
+Build with `pio run -e freenove-fnk0104s`. Env remains commented in default builds
+and CI until qualified. This build uses Launcher's existing 16 MB table: NVS at
+0x9000 (0x5000), OTA metadata at 0xE000, Launcher test app at 0x10000 (0x180000),
+coredump at 0x190000. Later application slots are dynamically managed upstream.
+This is a proposed layout, not the installed FM1 Buddy layout.
+
+The upstream keyboot source at `myLibBuilder` commit
+`c0132d43f00d819254e6d519d278e5e333c191ec` (last bootloader edit before the pinned
+SDK release) gates configured keys on `on_key_gpio > 0`, excluding this board's
+GPIO0. The profile therefore does not expose a configurable keyboot setting.
+The same source enters the Launcher test partition on power-on and, by default,
+deep-sleep wake. Correlate source with the actual built SDK bootloader and test
+those routes before relying on them to recover a failed application.
+GPIO0 held at power-on can enter ROM download mode; document the timing and
+distinguish ROM recovery from Launcher recovery. A compiled image alone proves
+neither route. Preserve a full verified flash and SD backup before approval to
+flash. Coordination, approval procedure and test tracking:
+https://gitea.katrax.xyz/katrax/esp32-platform
