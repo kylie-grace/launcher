@@ -4,6 +4,7 @@
 #include "idf/launcher_platform.h"
 #include "powerSave.h"
 #include <Wire.h>
+#include <driver/gpio.h>
 #include <interface.h>
 
 // ES3C28P — ESP32-S3 + 2.8" ILI9341V (SPI) + FT6336G capacitive touch (I2C).
@@ -32,6 +33,11 @@ static DeviceTouch touchCfg() {
 }
 
 void _setup_gpio() {
+    // A previous app can retain these pads across deep sleep. Reclaim them
+    // before display/touch initialization so wake-up cannot leave them held off.
+    gpio_hold_dis(static_cast<gpio_num_t>(TFT_BL));
+    gpio_hold_dis(static_cast<gpio_num_t>(TOUCH_RST));
+
     // TFT CS high so the bus is quiet while everything else comes up
     pinMode(TFT_CS, OUTPUT);
     digitalWrite(TFT_CS, HIGH);
