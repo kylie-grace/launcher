@@ -77,7 +77,7 @@ def prepare_www_files():
 
     makedirs(dirname(HEADER_FILE), exist_ok=True)
 
-    with open(HEADER_FILE, "w") as header:
+    with open(HEADER_FILE, "w", encoding="utf-8", newline="\n") as header:
         header.write(
             "#ifndef WEB_FILES_H\n#define WEB_FILES_H\n\n#include <Arduino.h>\n\n"
         )
