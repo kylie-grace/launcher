@@ -28,6 +28,9 @@ The existing touch transforms match FM1 Buddy's rotation-1 swap-X/Y and mirror-Y
 orientation, but corner/edge coordinates require physical validation. The shared
 touch mirror currently uses dimension minus coordinate (review the outermost
 pixel during testing). The shared interface raises touch threshold to 40.
+The interface explicitly releases retained backlight/touch-reset GPIO holds
+before initialization. FM1 Buddy holds those pads across deep sleep; a wake into
+Launcher must reclaim them. This handoff remains untested on physical hardware.
 
 The Freenove README labels FNK0104S as ST7789; FM1 Buddy's dedicated `cyd-s3-4`
 configuration uses ST7796, and the vendor ships an ST7796S datasheet. Do not pick
