@@ -306,8 +306,15 @@ bool hal_touch_read(const DeviceTouch &cfg, LTouchPoint &out) {
         x = y;
         y = t;
     }
-    if (cfg.MirrorX[r]) x = screenW - x;
-    if (cfg.MirrorY[r]) y = screenH - y;
+    // FT6X36 reports zero-based pixels: mirror around width/height - 1, or
+    // a corner at zero maps one pixel beyond the opposite edge of the panel.
+#if defined(TOUCH_CTRL_FT6X36)
+    constexpr int16_t mirrorEdge = 1;
+#else
+    constexpr int16_t mirrorEdge = 0;
+#endif
+    if (cfg.MirrorX[r]) x = screenW - mirrorEdge - x;
+    if (cfg.MirrorY[r]) y = screenH - mirrorEdge - y;
     out.x = x;
     out.y = y;
     out.pressed = true;
