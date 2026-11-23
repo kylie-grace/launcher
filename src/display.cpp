@@ -264,7 +264,7 @@ void initDisplay(bool doAll) {
     tft->drawRoundRect(3, 3, tftWidth - 6, tftHeight - 6, 5, bootColor);
 
     int matrixTopMargin = 10;
-#if defined(HAS_TOUCH) || defined(HAS_KEYBOARD) || defined(USE_CARDKB2)
+#if !defined(LARGE_TOUCH_HOME) && (defined(HAS_TOUCH) || defined(HAS_KEYBOARD) || defined(USE_CARDKB2))
     std::vector<MenuOptions> &bootAppShortcuts = launcherBootAppShortcuts();
     if (!bootAppShortcuts.empty()) matrixTopMargin = drawBootAppShortcuts(bootAppShortcuts) + 2;
 #endif

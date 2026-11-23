@@ -15,7 +15,7 @@
 #include <algorithm>
 
 namespace {
-constexpr unsigned long kTouchReleaseQuietMs = 160;
+constexpr unsigned long kTouchReleaseQuietMs = LauncherTouchEntryGate::QuietMs;
 
 uint16_t blend(uint16_t base, uint16_t ink, unsigned amount) {
     const unsigned r = (((base >> 11) & 31) * (100 - amount) + ((ink >> 11) & 31) * amount) / 100;
@@ -212,7 +212,8 @@ void launcherTouchHome() {
     bool trackingTouch = false;
     unsigned long lastTouchAt = 0;
     bool redraw = true;
-    LongPress = false;
+    LauncherTouchEntryGate entryGate(launcherMillis());
+    LongPress = true; // sample held entry contacts continuously until they lift
     clearInput();
 
     while (true) {
@@ -223,13 +224,16 @@ void launcherTouchHome() {
 
         int touchX = 0, touchY = 0;
         bool touched = false;
+        bool entryHeld = false;
         bool next = false, previous = false, select = false, back = false;
         launcherInputLock();
+        entryHeld = touchPoint.pressed || NextPress || PrevPress || UpPress || DownPress ||
+                    SelPress || EscPress || AnyKeyPress;
         if (touchPoint.pressed) {
             touched = true;
             touchX = touchPoint.x;
             touchY = touchPoint.y;
-        } else if (!trackingTouch) {
+        } else if (!trackingTouch && entryGate.ready()) {
             next = NextPress || DownPress;
             previous = PrevPress || UpPress;
             select = SelPress;
@@ -239,6 +243,13 @@ void launcherTouchHome() {
         // this snapshot may trigger an action; a later poll belongs to the next frame.
         resetGlobals();
         launcherInputUnlock();
+
+        if (!entryGate.ready()) {
+            if (entryGate.update(entryHeld, launcherMillis())) LongPress = false;
+            checkReboot();
+            vTaskDelay(pdMS_TO_TICKS(10));
+            continue;
+        }
 
         int activate = -1;
         if (touched) {

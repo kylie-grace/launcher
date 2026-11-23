@@ -17,6 +17,7 @@
 #include "utils.h"
 #if defined(LARGE_TOUCH_HOME)
 #include "touch_home.h"
+#include "esp_system.h"
 #endif
 #include <functional>
 #include <iostream>
@@ -383,6 +384,16 @@ void setup() {
             j++;
         }
 #if defined(HAS_TOUCH)
+#if defined(LARGE_TOUCH_HOME)
+        launcherInputLock();
+        const bool startupTouch = touchPoint.pressed;
+        if (startupTouch) resetGlobals();
+        launcherInputUnlock();
+        if (startupTouch) {
+            tft->fillScreen(BGCOLOR);
+            goto Launcher;
+        }
+#else
         if (touchPoint.pressed) {
             LTouchPoint *t = &touchPoint;
 
@@ -407,6 +418,7 @@ void setup() {
                 goto Launcher;
             }
         }
+#endif // LARGE_TOUCH_HOME
 #endif
         // Direct input check for startup - bypass check() function to avoid task suspension
 #if defined(HAS_1_BUTTON)
@@ -430,6 +442,12 @@ void setup() {
         bool anyKeyTriggered = check(AnyKeyPress);
 #endif
         if (anyKeyTriggered) {
+#if defined(LARGE_TOUCH_HOME)
+            // Startup input opens the app home. Selection belongs to a fresh
+            // gesture there, never to the touch that woke the board.
+            tft->fillScreen(BGCOLOR);
+            goto Launcher;
+#else
 #if defined(HAS_KEYBOARD) || defined(USE_CARDKB2)
             // Digit shortcut: 1..9,0 boots straight into that slot's installed app.
             int appIndex = -1;
@@ -445,9 +463,16 @@ void setup() {
 #endif
             launcherBootInstalledAppOrShowMenu();
             goto Launcher;
+#endif
         }
         vTaskDelay(pdMS_TO_TICKS(10)); // time to inputTask
     }
+#if defined(LARGE_TOUCH_HOME)
+    // Application return uses the existing bootloader's deep-sleep entry.
+    // Preserve automatic selection on ordinary startup, but keep this return
+    // at the menu even when the user has enabled normal startup auto-boot.
+    if (esp_reset_reason() == ESP_RST_DEEPSLEEP) goto Launcher;
+#endif
     // If nothing is done and there's something installed, launch it
     if (launcherBootCurrentApp()) {
         tft->fillScreen(BGCOLOR);
