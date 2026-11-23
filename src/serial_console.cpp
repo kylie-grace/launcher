@@ -937,9 +937,9 @@ static void printBatteryStatus() {
     else if (status.chargeState == LauncherBatteryStatus::ChargeState::NotCharging) charge = "not_charging";
     char result[192];
     snprintf(result, sizeof(result),
-             "{\"battery_mv\":%d,\"percent_estimate\":%d,\"charge_state\":\"%s\",\"usb_data_connected\":%s,\"charging_estimate\":%s}",
+             "{\"battery_mv\":%d,\"percent_estimate\":%d,\"charge_state\":\"%s\",\"usb_data_connected\":%s,\"charging_estimate\":%s,\"battery_installed\":%s}",
              status.millivolts, status.percent, charge, status.usbDataConnected ? "true" : "false",
-             status.chargingEstimate ? "true" : "false");
+             status.chargingEstimate ? "true" : "false", launcherBatteryInstalled() ? "true" : "false");
     launcherConsolePrintln(result);
 }
 #endif

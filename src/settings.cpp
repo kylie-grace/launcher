@@ -19,6 +19,9 @@
 #include <cstdlib>
 #include <globals.h>
 #include <memory>
+#if defined(LARGE_TOUCH_HOME) && defined(ANALOG_BAT_PIN)
+#include <atomic>
+#endif
 #if !defined(SDM_SD)
 #include <SD_MMC.h>
 #endif
@@ -31,6 +34,10 @@
 void defaultValues();
 
 namespace {
+#if defined(LARGE_TOUCH_HOME) && defined(ANALOG_BAT_PIN)
+std::atomic<bool> batteryInstalled{false};
+constexpr const char *kBatteryInstalledNvsKey = "batInstalled"; // NVS keys max 15 characters
+#endif
 // Avoids re-erasing/rewriting the whole l_wifi NVS namespace on every
 // saveConfigs() call when the wifi list itself hasn't changed.
 bool wifiListDirty = true;
@@ -137,10 +144,17 @@ void factoryReset() {
     favorite = JsonArray();
     settings.clear();
     wifiListDirty = true;
+#if defined(LARGE_TOUCH_HOME) && defined(ANALOG_BAT_PIN)
+    batteryInstalled = false;
+#endif
     defaultValues();
     saveConfigs();
 }
 } // namespace
+
+#if defined(LARGE_TOUCH_HOME) && defined(ANALOG_BAT_PIN)
+bool launcherBatteryInstalled() { return batteryInstalled.load(); }
+#endif
 
 bool eraseNamespace(const char *ns) { return lnvs::eraseNamespace(ns); }
 
@@ -173,6 +187,16 @@ String get_efuse_mac_as_string();
 
 int applySettingsFromRoot(JsonObject setting) {
     int count = 0;
+#if defined(LARGE_TOUCH_HOME) && defined(ANALOG_BAT_PIN)
+    if (setting["batteryInstalled"].is<bool>())
+        batteryInstalled = setting["batteryInstalled"].as<bool>();
+    else {
+        // Legacy or invalid JSON must retain the NVS/current hardware choice.
+        // Request a normalized save without silently changing that choice.
+        ++count;
+        if (!setting["batteryInstalled"].isNull()) log_i("Ignoring non-boolean batteryInstalled");
+    }
+#endif
 
     if (setting["onlyBins"].is<bool>()) onlyBins = setting["onlyBins"].as<bool>();
     else {
@@ -352,6 +376,9 @@ void populateSettingsFromGlobals(JsonObject setting) {
     setting["bootToApp"] = bootToApp;
     setting["bootTimer"] = bootTimer;
     setting["DDLB"] = DDLB;
+#if defined(LARGE_TOUCH_HOME) && defined(ANALOG_BAT_PIN)
+    setting["batteryInstalled"] = launcherBatteryInstalled();
+#endif
     setting["LauncherKeyLvl"] = LauncherKeyLvl;
     setting["noDotFiles"] = noDotFiles;
     setting["autoBackup"] = autoBackup;
@@ -646,6 +673,12 @@ void settings_menu() {
 #ifndef E_PAPER_DISPLAY
             {"Charge Mode",
                                    [=]() {
+#if defined(LARGE_TOUCH_HOME) && defined(ANALOG_BAT_PIN)
+                 if (!launcherBatteryInstalled()) {
+                     displayError("Enable Battery installed first");
+                     return;
+                 }
+#endif
                  chargeMode();
                  returnToMenu = true;
              }                                                                          },
@@ -658,6 +691,13 @@ void settings_menu() {
 #endif
                                    [=]() {
                  setUiColor();
+                 saveConfigs();
+             }                                                                          },
+#endif
+#if defined(LARGE_TOUCH_HOME) && defined(ANALOG_BAT_PIN)
+            {launcherBatteryInstalled() ? "[x] Battery installed" : "[ ] Battery installed",
+                                   []() {
+                 batteryInstalled = !launcherBatteryInstalled();
                  saveConfigs();
              }                                                                          },
 #endif
@@ -1165,6 +1205,9 @@ bool saveIntoNVS() {
     ok &= lnvs::setBool(h, "bootToApp", bootToApp);
     ok &= nvs_set_u8(h, "bootTimer", bootTimer) == ESP_OK;
     ok &= lnvs::setBool(h, "DDLB", DDLB);
+#if defined(LARGE_TOUCH_HOME) && defined(ANALOG_BAT_PIN)
+    ok &= lnvs::setBool(h, kBatteryInstalledNvsKey, launcherBatteryInstalled());
+#endif
     ok &= lnvs::setInt(h, "LauncherOnKey", LauncherOnKey);
     ok &= lnvs::setBool(h, "LauncherKeyLvl", LauncherKeyLvl);
     ok &= lnvs::setBool(h, "noDotFiles", noDotFiles);
@@ -1241,6 +1284,8 @@ bool saveWifiIntoNVS() {
 String loadSessionToken() { return lnvs::getString("launcher", "token", 64); }
 
 void defaultValues() {
+    // Preserve the loaded hardware choice through missing/corrupt SD recovery.
+    // Fresh/missing NVS and explicit factory reset initialize it to Off.
     // rotation = ROTATION;
 #ifdef DIMMER_SETUP
     dimmerSet = DIMMER_SETUP;
@@ -1291,6 +1336,9 @@ bool getFromNVS() {
     if (!nvsHandle) {
         // If NVS read fails, set default values
         log_i("Failed to open the launcher namespace, using default values");
+#if defined(LARGE_TOUCH_HOME) && defined(ANALOG_BAT_PIN)
+        batteryInstalled = false;
+#endif
         defaultValues();
         return false;
     }
@@ -1301,6 +1349,11 @@ bool getFromNVS() {
     lnvs::getBool(h, "bootToApp", bootToApp);
     nvs_get_u8(h, "bootTimer", &bootTimer);
     lnvs::getBool(h, "DDLB", DDLB);
+#if defined(LARGE_TOUCH_HOME) && defined(ANALOG_BAT_PIN)
+    bool installed = false;
+    lnvs::getBool(h, kBatteryInstalledNvsKey, installed);
+    batteryInstalled = installed;
+#endif
     lnvs::getInt(h, "LauncherOnKey", LauncherOnKey);
     lnvs::getBool(h, "LauncherKeyLvl", LauncherKeyLvl);
     lnvs::getBool(h, "noDotFiles", noDotFiles);

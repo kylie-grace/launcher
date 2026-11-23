@@ -29,6 +29,10 @@ config.conf JSON structure
 
 */
 void settings_menu();
+#if defined(LARGE_TOUCH_HOME) && defined(ANALOG_BAT_PIN)
+// User-declared hardware configuration; the ADC cannot detect cell presence.
+bool launcherBatteryInstalled();
+#endif
 void _setBrightness(uint8_t brightval) __attribute__((weak));
 void setBrightnessMenu();
 void setBrightness(int bright, bool save = true);

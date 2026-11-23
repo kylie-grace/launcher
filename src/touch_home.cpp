@@ -32,10 +32,13 @@ int appsPerPage() { return tftWidth >= 400 ? 4 : 2; }
 void refreshBatteryHeader(bool force) {
     static int lastPercent = -2;
     static LauncherBatteryStatus::ChargeState lastCharge = LauncherBatteryStatus::ChargeState::Unknown;
-    static bool lastEstimate = false, lastUsb = false;
+    static bool lastEstimate = false, lastUsb = false, lastInstalled = false;
+    const bool installed = launcherBatteryInstalled();
     const LauncherBatteryStatus status = getBatteryStatus();
-    if (!force && status.percent == lastPercent && status.chargeState == lastCharge &&
-        status.chargingEstimate == lastEstimate && status.usbDataConnected == lastUsb) return;
+    if (!force && installed == lastInstalled && status.usbDataConnected == lastUsb &&
+        (!installed || (status.percent == lastPercent && status.chargeState == lastCharge &&
+                        status.chargingEstimate == lastEstimate))) return;
+    lastInstalled = installed;
     lastPercent = status.percent;
     lastCharge = status.chargeState;
     lastEstimate = status.chargingEstimate;
@@ -44,6 +47,22 @@ void refreshBatteryHeader(bool force) {
     const uint16_t foreground = getComplementaryColor(BGCOLOR);
     const uint16_t muted = blend(BGCOLOR, foreground, 56);
     tft->fillRect(x, 4, 112, 44, BGCOLOR);
+    if (!installed) {
+        // The board cannot sense cell presence. User-declared USB-only mode
+        // hides charger-rail "capacity" and never draws a charging battery.
+        tft->drawCircle(x + 13, 21, 10, ALCOLOR);
+        tft->fillRect(x + 9, 9, 8, 10, BGCOLOR);
+        tft->drawLine(x + 13, 9, x + 13, 22, ALCOLOR);
+        tft->drawLine(x + 14, 9, x + 14, 22, ALCOLOR);
+        tft->setTextSize(2);
+        tft->setTextColor(foreground);
+        tft->drawString(status.usbDataConnected ? "USB" : "Power", x + 34, 11);
+        tft->setTextSize(1);
+        tft->setTextColor(muted);
+        tft->drawString(status.usbDataConnected ? "USB power" : "Battery off", x, 33);
+        if (!force) tft->display(false);
+        return;
+    }
     tft->drawRoundRect(x, 14, 25, 14, 2, ALCOLOR);
     tft->fillRect(x + 25, 18, 3, 6, ALCOLOR);
     if (status.percent >= 0)

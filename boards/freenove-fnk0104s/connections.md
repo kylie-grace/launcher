@@ -242,3 +242,24 @@ The BAT node can also rise without a cell, so none of this proves cell presence,
 current or charge completion. Legacy `getBattery()` callers receive0 for
 unavailable readings, while the typed API retains-1. Other ES3C profiles keep
 their existing behavior.
+
+### Declaring whether a battery is installed
+
+On this large-touch profile, **Settings → Battery installed** is a single
+checkbox. It starts **Off** for fresh/missing NVS, including the first upgrade
+from a build without this choice. Leave it Off while the BAT connector is empty:
+the home header shows a power symbol and `USB` / `USB power` when a data host is
+detected, otherwise `Power`. It shows no percentage or charging-battery hint.
+
+After reconnecting the supported 1S battery, turn the checkbox On to restore the
+existing approximate `~%` voltage display and requested charging estimate. This
+is a user declaration, not a new cell-presence sensor. Raw BAT voltage remains
+available for diagnostics; charger-rail readings with no cell must not be used
+to tune a battery-percentage offset. Charge Mode requires this checkbox On.
+
+The choice uses the existing settings paths: JSON boolean `batteryInstalled`,
+and `batInstalled` in the existing `launcher` NVS namespace. Missing or invalid
+legacy JSON preserves the loaded NVS/current choice; explicit factory reset
+returns it to Off. SD default-recovery does not erase the hardware choice.
+Other board profiles, application settings and the typed measured-charge state
+are unchanged.
