@@ -15,6 +15,9 @@
 #include "powerSave.h"
 #include "ram_profile.h"
 #include "utils.h"
+#if defined(LARGE_TOUCH_HOME)
+#include "touch_home.h"
+#endif
 #include <functional>
 #include <iostream>
 #include <string>
@@ -470,6 +473,9 @@ Launcher:
 **********************************************************************/
 #ifndef HEADLESS
 void loop() {
+#if defined(LARGE_TOUCH_HOME)
+    launcherTouchHome();
+#else
     static bool loggedFirstLoop = false;
     if (!loggedFirstLoop) {
         RAM_LOG("first-loop-start");
@@ -707,6 +713,7 @@ void loop() {
 
 END:
     vTaskDelay(pdMS_TO_TICKS(10));
+#endif // LARGE_TOUCH_HOME
 }
 
 #else
