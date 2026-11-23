@@ -177,3 +177,15 @@ observed RESET recovery and cleanup, not automatic fault-app deletion or proof
 of full rollback. Full-original and full-platform restoration tests were deferred
 under the owner's usability priority and remain **not performed**; verified
 original/current recovery images are retained by the coordinating project.
+
+## Optional UART staging
+
+`flash firmware <name> <bytes> --no-reboot` and `flash overwrite <name> <bytes>
+--no-reboot` use the existing native raw-app installer but remain in Launcher
+once the image/table/OTA selection are committed. The reply is `OK flashed,
+staged`. This permits independent ROM verification before an app takes over USB
+host mode. Without the flag, existing automatic reboot behavior is unchanged.
+This is staging, not rollback or atomic updating; `overwrite` replaces the old
+slot bytes. Retain verified host images/data before updating. Never send a factory
+image through this raw-app command. Qualification is recorded in the umbrella
+project rather than inferred from a successful compile.

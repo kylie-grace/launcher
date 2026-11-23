@@ -419,7 +419,7 @@ static void handlePartitionCommand(const std::vector<String> &tokens) {
     launcherConsolePrintln("ERR unknown partition subcommand");
 }
 
-static void handleFlashCommand(const String &name, uint32_t size, bool overwrite) {
+static void handleFlashCommand(const String &name, uint32_t size, bool overwrite, bool rebootAfter = true) {
     if (size == 0) {
         launcherConsolePrintln("ERR invalid size");
         return;
@@ -518,6 +518,12 @@ static void handleFlashCommand(const String &name, uint32_t size, bool overwrite
     // newline; force a fresh line so a host parsing "line startswith OK/ERR"
     // never sees this result glued onto the end of an unrelated log line.
     launcherConsolePrintln("");
+    if (!rebootAfter) {
+        if (suspendedInput) vTaskResume(xHandle);
+        launcherConsolePrintln("OK flashed, staged");
+        launcherConsoleFlush();
+        return;
+    }
     launcherConsolePrintln("OK flashed, rebooting");
     launcherConsoleFlush();
     launcherDelayMs(200);
@@ -927,8 +933,8 @@ static void printHelp() {
     launcherConsolePrintln("  partition deleteall");
     launcherConsolePrintln("  partition edit <label> <offset> <size>");
     launcherConsolePrintln("  partition create <type> <subtype> <label> <size>");
-    launcherConsolePrintln("  flash firmware <name> <size>");
-    launcherConsolePrintln("  flash overwrite <name> <size>");
+    launcherConsolePrintln("  flash firmware <name> <size> [--no-reboot]");
+    launcherConsolePrintln("  flash overwrite <name> <size> [--no-reboot]");
     launcherConsolePrintln("  wifi auto");
     launcherConsolePrintln("  wifi scan");
     launcherConsolePrintln("  wifi connect <SSID> [PWD]  (quote SSID/PWD with spaces: \"My WiFi\")");
@@ -966,14 +972,14 @@ static void handleSerialCommand(const String &line) {
         printPartitionTable();
     } else if (cmd.equalsIgnoreCase("partition") && tokens.size() >= 2) {
         handlePartitionCommand(tokens);
-    } else if (
-        cmd.equalsIgnoreCase("flash") && tokens.size() >= 4 && tokens[1].equalsIgnoreCase("firmware")
-    ) {
-        handleFlashCommand(tokens[2], parseNumber(tokens[3]), false);
-    } else if (
-        cmd.equalsIgnoreCase("flash") && tokens.size() >= 4 && tokens[1].equalsIgnoreCase("overwrite")
-    ) {
-        handleFlashCommand(tokens[2], parseNumber(tokens[3]), true);
+    } else if (cmd.equalsIgnoreCase("flash") && tokens.size() >= 4 &&
+               (tokens[1].equalsIgnoreCase("firmware") || tokens[1].equalsIgnoreCase("overwrite"))) {
+        if (tokens.size() > 5 || (tokens.size() == 5 && !tokens[4].equalsIgnoreCase("--no-reboot"))) {
+            launcherConsolePrintln("ERR use flash firmware|overwrite <name> <size> [--no-reboot]");
+            return;
+        }
+        handleFlashCommand(tokens[2], parseNumber(tokens[3]), tokens[1].equalsIgnoreCase("overwrite"),
+                           tokens.size() == 4);
     } else if (cmd.equalsIgnoreCase("wifi") && tokens.size() >= 2) {
         handleWifiCommand(tokens);
     } else if (cmd.equalsIgnoreCase("settings") && tokens.size() >= 2 && tokens[1].equalsIgnoreCase("get")) {
