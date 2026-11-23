@@ -92,6 +92,19 @@ static uint8_t touchLastRot = 0xFF;
 #include <Wire.h>
 static TouchDrvFT6X36 touch;
 
+static bool ft6x36ReadContact(int16_t &x, int16_t &y) {
+    // SensorLib clears its cached points on every read. reset() pulses RST and
+    // waits ~190ms; doing that per sample creates false lifts during a hold.
+    for (const TouchPoint &point : touch.getTouchPoints()) {
+        if (point.event != TouchDrvFT6X36::EVENT_PUT_DOWN &&
+            point.event != TouchDrvFT6X36::EVENT_CONTACT) continue;
+        x = point.x;
+        y = point.y;
+        return true;
+    }
+    return false;
+}
+
 #elif defined(TOUCH_CTRL_GT9895)
 #include <TouchDrvGT9895.hpp>
 #include <Wire.h>
@@ -296,7 +309,10 @@ bool hal_touch_read(const DeviceTouch &cfg, LTouchPoint &out) {
     if (!touch.touched()) return false;
     auto p = touch.getPointScaled();
     int16_t x = p.x, y = p.y;
-#elif defined(TOUCH_CTRL_FT6X36) || defined(TOUCH_CTRL_AXS5106L)
+#elif defined(TOUCH_CTRL_FT6X36)
+    int16_t x = 0, y = 0;
+    if (!ft6x36ReadContact(x, y)) return false;
+#elif defined(TOUCH_CTRL_AXS5106L)
     int16_t x = 0, y = 0;
     if (!touch.getPoint(&x, &y, 1)) return false;
 #endif
@@ -318,7 +334,7 @@ bool hal_touch_read(const DeviceTouch &cfg, LTouchPoint &out) {
     out.x = x;
     out.y = y;
     out.pressed = true;
-#if !defined(TOUCH_CTRL_XPT2046)
+#if !defined(TOUCH_CTRL_XPT2046) && !defined(TOUCH_CTRL_FT6X36)
     touch.reset();
 #endif
     return true;
@@ -360,7 +376,14 @@ bool hal_touch_read_raw(LTouchPoint &out) {
     out.y = p.y;
     out.pressed = true;
     return true;
-#elif defined(TOUCH_CTRL_GT911) || defined(TOUCH_CTRL_CST8XX) || defined(TOUCH_CTRL_FT6X36) ||               \
+#elif defined(TOUCH_CTRL_FT6X36)
+    int16_t x = 0, y = 0;
+    if (!ft6x36ReadContact(x, y)) return false;
+    out.x = x;
+    out.y = y;
+    out.pressed = true;
+    return true;
+#elif defined(TOUCH_CTRL_GT911) || defined(TOUCH_CTRL_CST8XX) ||                                       \
     defined(TOUCH_CTRL_GT9895) || defined(TOUCH_CTRL_HI8561) || defined(TOUCH_CTRL_AXS5106L)
     int16_t x = 0, y = 0;
     if (!touch.getPoint(&x, &y, 1)) return false;
