@@ -228,10 +228,17 @@ samples are averaged and cached for one second. Load, charging, divider/ADC
 error and the cell's discharge curve affect the estimate; physical accuracy
 and usable runtime have not been qualified.
 
-`getBatteryStatus()` reports charging as **Unknown**. USB data-host detection is
-a separate field and never asserts charging or wall-adapter detection. The BAT
-node may rise toward charger voltage even without a battery, so software cannot
-infer cell presence from it. The profile overrides the generic `isCharging()`
-guess; the UI shows `Charge: n/a`, never an inferred charging bolt. Legacy
-`getBattery()` callers receive 0 for unavailable readings, while the typed API
-retains -1. Other ES3C profiles keep their existing behavior.
+`getBatteryStatus()` keeps measured charging **Unknown**. The owner subsequently
+requested a practical USB/rising-voltage indication instead of `Charge: n/a`.
+A separate `chargingEstimate` field now drives a bolt and `USB power` caption
+when a data host is detected, or `Charging ~` after three successive10s windows
+each rising at least8mV. It clears on USB disconnect, invalid/stale data, a
+meaningful drop or30s without further rise. One load step/noisy sample does not
+qualify. No hint leaves that caption blank. The legacy `isCharging()` hook uses
+this same explicitly requested estimate; it is not measured charge current.
+
+USB data cannot detect a plain wall adapter; voltage rise is a fallback there.
+The BAT node can also rise without a cell, so none of this proves cell presence,
+current or charge completion. Legacy `getBattery()` callers receive0 for
+unavailable readings, while the typed API retains-1. Other ES3C profiles keep
+their existing behavior.

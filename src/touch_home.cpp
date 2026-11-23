@@ -32,10 +32,14 @@ int appsPerPage() { return tftWidth >= 400 ? 4 : 2; }
 void refreshBatteryHeader(bool force) {
     static int lastPercent = -2;
     static LauncherBatteryStatus::ChargeState lastCharge = LauncherBatteryStatus::ChargeState::Unknown;
+    static bool lastEstimate = false, lastUsb = false;
     const LauncherBatteryStatus status = getBatteryStatus();
-    if (!force && status.percent == lastPercent && status.chargeState == lastCharge) return;
+    if (!force && status.percent == lastPercent && status.chargeState == lastCharge &&
+        status.chargingEstimate == lastEstimate && status.usbDataConnected == lastUsb) return;
     lastPercent = status.percent;
     lastCharge = status.chargeState;
+    lastEstimate = status.chargingEstimate;
+    lastUsb = status.usbDataConnected;
     const int x = tftWidth - 180;
     const uint16_t foreground = getComplementaryColor(BGCOLOR);
     const uint16_t muted = blend(BGCOLOR, foreground, 56);
@@ -44,11 +48,21 @@ void refreshBatteryHeader(bool force) {
     tft->fillRect(x + 25, 18, 3, 6, ALCOLOR);
     if (status.percent >= 0)
         tft->fillRect(x + 3, 17, 19 * status.percent / 100, 8, ALCOLOR);
+    const bool charging = status.chargeState == LauncherBatteryStatus::ChargeState::Charging ||
+                          status.chargingEstimate;
+    if (charging) {
+        // Contrasting lightning bolt within the gauge; the text explains its source.
+        const int cx = x + 13, cy = 21;
+        tft->fillTriangle(cx + 2, cy - 6, cx - 5, cy + 2, cx + 1, cy + 2, BGCOLOR);
+        tft->fillTriangle(cx - 2, cy + 6, cx + 5, cy - 2, cx - 1, cy - 2, BGCOLOR);
+        tft->fillTriangle(cx + 1, cy - 5, cx - 3, cy + 1, cx + 1, cy + 1, foreground);
+        tft->fillTriangle(cx - 1, cy + 5, cx + 3, cy - 1, cx - 1, cy - 1, foreground);
+    }
     const String percent = status.percent >= 0 ? "~" + String(status.percent) + "%" : "--%";
     tft->setTextSize(2);
     tft->setTextColor(foreground);
     tft->drawString(percent, x + 34, 11);
-    const char *charge = "Charge: n/a";
+    const char *charge = status.usbDataConnected ? "USB power" : status.chargingEstimate ? "Charging ~" : "";
     if (status.chargeState == LauncherBatteryStatus::ChargeState::Charging) charge = "Charging";
     else if (status.chargeState == LauncherBatteryStatus::ChargeState::NotCharging) charge = "Not charging";
     tft->setTextSize(1);

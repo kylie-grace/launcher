@@ -107,6 +107,7 @@ LauncherBatteryStatus getBatteryStatus() {
     static bool initialized = false, sampled = false;
     static uint32_t lastSample = 0;
     static LauncherBatteryStatus cached;
+    static LauncherBatteryChargeEstimate estimate;
     if (!initialized) {
         launcherGpioInput(ANALOG_BAT_PIN);
         analogSetPinAttenuation(ANALOG_BAT_PIN, ADC_11db);
@@ -130,6 +131,7 @@ LauncherBatteryStatus getBatteryStatus() {
 #if SOC_USB_SERIAL_JTAG_SUPPORTED
     cached.usbDataConnected = usb_serial_jtag_is_connected();
 #endif
+    cached.chargingEstimate = estimate.update(cached.millivolts, cached.usbDataConnected, now);
     return cached;
 }
 
@@ -138,8 +140,8 @@ int getBattery() {
     return percent < 0 ? 0 : percent; // legacy callers expect a 0..100 integer
 }
 
-// Suppress the generic weak hook's USB/voltage-step charging guess here.
-bool isCharging() { return false; }
+// Use the owner's requested hint consistently; measured chargeState stays Unknown.
+bool isCharging() { return getBatteryStatus().chargingEstimate; }
 #endif
 
 void InputHandler(void) {
