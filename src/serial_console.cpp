@@ -519,9 +519,11 @@ static void handleFlashCommand(const String &name, uint32_t size, bool overwrite
     // never sees this result glued onto the end of an unrelated log line.
     launcherConsolePrintln("");
     if (!rebootAfter) {
+        // NVS diagnostics can fill the USB TX buffer. Use the existing bounded
+        // long-reply helper before input/UI work resumes, so completion is not
+        // silently dropped by a zero-timeout Serial.println().
+        launcherConsolePrintLong("OK flashed, staged");
         if (suspendedInput) vTaskResume(xHandle);
-        launcherConsolePrintln("OK flashed, staged");
-        launcherConsoleFlush();
         return;
     }
     launcherConsolePrintln("OK flashed, rebooting");
