@@ -82,12 +82,20 @@ Initial source 0f54fa8 was approved, sparsely flashed and independently verified
 Boot/serial identity, visible landscape UI, touch wake and CFG/Main Menu navigation
 passed; FT6336U detected. SD mounted first/repeat boot, configuration persisted,
 and original FM1 NVS records remained intact. Touch corners, PSRAM integrity,
-FM1 application return/MIDI and recovery remain incomplete. Default dimmer was
+FM1 application return subsequently passed; MIDI and recovery remain incomplete. Default dimmer was
 disabled during bring-up. Full original flash and relevant SD files are verified.
 
 Native USB MSC enumerated and read 93 backed-up files, but exposed two defects
 before any firmware-library copy: advertised capacity smaller than MBR extent,
 and missing native serial after safe eject. Candidate code f6253d6 compiles with
 physical card-size reporting and S3 hardware-CDC PHY reclaim on exit. These changes
-are not flashed or physically validated yet; see coordinating USB_FIX_FLASH_PROPOSAL.
+were approved, flashed application-only and independently verified. Capacity now
+covers the full partition and native serial returns after eject without RESET;
+see coordinating USB_FIX_FLASH_PROPOSAL and evidence.
 The generic fixes are separate commits/branches for possible future upstream review.
+
+FM1 Buddy v0.1.44-launcher.1 is installed through the SD browser. Actual table/
+application verification passed; original FM1 settings records retained. Owner
+confirms FM1 display/boot and working touch wake into Launcher from FM1 deep sleep,
+which qualifies the retained-pad release path once. Installed-app menu relaunch
+also passed. Real FM1 USB/MIDI and deliberate recovery/full restore remain pending.
