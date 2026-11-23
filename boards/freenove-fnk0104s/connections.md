@@ -232,6 +232,6 @@ and usable runtime have not been qualified.
 a separate field and never asserts charging or wall-adapter detection. The BAT
 node may rise toward charger voltage even without a battery, so software cannot
 infer cell presence from it. The profile overrides the generic `isCharging()`
-guess; the UI shows `Charge: --`, never an inferred charging bolt. Legacy
+guess; the UI shows `Charge: n/a`, never an inferred charging bolt. Legacy
 `getBattery()` callers receive 0 for unavailable readings, while the typed API
 retains -1. Other ES3C profiles keep their existing behavior.
