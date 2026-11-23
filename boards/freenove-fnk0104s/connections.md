@@ -37,8 +37,9 @@ Launcher must reclaim them. This handoff remains untested on physical hardware.
 The Freenove README labels FNK0104S as ST7789; FM1 Buddy's dedicated `cyd-s3-4`
 configuration and official FNK0104S setup archive both select ST7796. The official
 four-inch schematic agrees with the pin mapping above. Do not pick an ST7789
-driver from the README label alone. Board revision and actual display operation
-remain to be verified before hardware acceptance.
+driver from the README label alone. Owner box confirms FNK0104S; board photos
+show no revision identifier (record unknown/no visible marking). Basic physical
+display operation passed; controller silicon ID was not independently read.
 
 ## Sources inspected on 2026-11-22
 
@@ -58,7 +59,8 @@ Build with `pio run -e freenove-fnk0104s`. Env remains commented in default buil
 and CI until qualified. This build uses Launcher's existing 16 MB table: NVS at
 0x9000 (0x5000), OTA metadata at 0xE000, Launcher test app at 0x10000 (0x180000),
 coredump at 0x190000. Later application slots are dynamically managed upstream.
-This is a proposed layout, not the installed FM1 Buddy layout.
+This initial Launcher layout is now deployed and independently verified; the
+original FM1 Buddy layout is preserved in the complete original backups.
 
 The upstream keyboot source at `myLibBuilder` commit
 `c0132d43f00d819254e6d519d278e5e333c191ec` (last bootloader edit before the pinned
@@ -73,3 +75,19 @@ distinguish ROM recovery from Launcher recovery. A compiled image alone proves
 neither route. Preserve a full verified flash and SD backup before approval to
 flash. Coordination, approval procedure and test tracking:
 https://gitea.katrax.xyz/katrax/esp32-platform
+
+## Physical qualification progress — 2026-11-22
+
+Initial source 0f54fa8 was approved, sparsely flashed and independently verified.
+Boot/serial identity, visible landscape UI, touch wake and CFG/Main Menu navigation
+passed; FT6336U detected. SD mounted first/repeat boot, configuration persisted,
+and original FM1 NVS records remained intact. Touch corners, PSRAM integrity,
+FM1 application return/MIDI and recovery remain incomplete. Default dimmer was
+disabled during bring-up. Full original flash and relevant SD files are verified.
+
+Native USB MSC enumerated and read 93 backed-up files, but exposed two defects
+before any firmware-library copy: advertised capacity smaller than MBR extent,
+and missing native serial after safe eject. Candidate code f6253d6 compiles with
+physical card-size reporting and S3 hardware-CDC PHY reclaim on exit. These changes
+are not flashed or physically validated yet; see coordinating USB_FIX_FLASH_PROPOSAL.
+The generic fixes are separate commits/branches for possible future upstream review.
