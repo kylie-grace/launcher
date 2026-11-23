@@ -2,9 +2,12 @@
 
 This profile targets the **4-inch** board, not the FNK0104B 2.8-inch or
 FNK0104N 3.5-inch models. Read-only USB inspection confirmed an ESP32-S3 rev0.2,
-16 MB flash and 8 MB embedded PSRAM on the owner's board. PCB revision and all
-display/touch/SD functions still require physical validation. Pin values below
-come from source and official hardware documents, not electrical measurements.
+16 MB flash and 8 MB embedded PSRAM on the owner's board. Packaging confirms
+FNK0104S with code A1B0; no PCB revision marking was visible in the owner's board
+photos. Basic landscape display, touch navigation/wake and SD operation have
+passed on physical hardware. Dedicated PSRAM integrity, touch-edge precision and
+color calibration remain untested. Pin values below come from source and
+official hardware documents, not electrical measurements.
 
 The pinout matches Launcher's ES3C40P. Reuse `boards/ES3C28P/interface.cpp`,
 the FT6X36 shared HAL (SensorLib), Arduino_GFX ST7796 through DisplayDrivers,
@@ -21,7 +24,7 @@ the backlight HAL, and existing 4-bit SD_MMC support. No new driver or bootloade
 | SD_MMC CLK / CMD / D0 / D1 / D2 / D3 | 38 / 40 / 39 / 41 / 48 / 47 |
 | BOOT / RGB LED / battery divider ADC | 0 active low / WS2812 42 / 9 |
 | Audio enable | 1, held high by shared interface (audio disabled) |
-| Native USB | ESP32-S3 D- 19 / D+ 20; verify actual unit and cable |
+| Native USB | ESP32-S3 D- 19 / D+ 20; native CDC/MSC observed on the actual unit |
 
 Display SPI and SD_MMC are separate buses. The shared interface keeps TFT CS
 high during initial setup, disables audio, extinguishes the RGB LED, sets BOOT
@@ -32,7 +35,9 @@ its zero-based pixels; corner/edge coordinates still require physical validation
 The shared interface raises touch threshold to 40.
 The interface explicitly releases retained backlight/touch-reset GPIO holds
 before initialization. FM1 Buddy holds those pads across deep sleep; a wake into
-Launcher must reclaim them. This handoff remains untested on physical hardware.
+Launcher must reclaim them. FM1 sleep followed by a real touchscreen wake into a
+responsive Launcher passed once, including display/backlight and touch. This does
+not qualify every cold-power, reset or wake path.
 
 The Freenove README labels FNK0104S as ST7789; FM1 Buddy's dedicated `cyd-s3-4`
 configuration and official FNK0104S setup archive both select ST7796. The official
@@ -40,6 +45,59 @@ four-inch schematic agrees with the pin mapping above. Do not pick an ST7789
 driver from the README label alone. Owner box confirms FNK0104S; board photos
 show no revision identifier (record unknown/no visible marking). Basic physical
 display operation passed; controller silicon ID was not independently read.
+
+## Large-touch home and appearance
+
+The Freenove profile opts into `LARGE_TOUCH_HOME`; other board profiles retain
+their existing UI. Source commits `c670439` and `697f8f3` implement the behavior
+below. At this documentation update the new UI build is in progress, and the new
+UI has **not yet been physically validated**. Earlier physical results below
+refer to the deployed pre-redesign firmware, not this candidate.
+
+The home screen puts installed applications first, with readable names and a
+single tap to launch after the finger is released. `FM1Buddy` is presented as
+**FM1 Buddy** without changing its partition or registry name. Landscape shows
+up to four app cards per page; portrait shows up to two. Page arrows expose
+additional installed applications. Existing registry/partition and boot helpers
+remain responsible for finding and launching apps.
+
+| Home control | Existing function reached |
+| --- | --- |
+| Library | SD firmware browser/installer; attempts to mount the card when tapped |
+| Settings | Existing settings menu, including **Appearance / Color** |
+| Tools | Installed-app management, USB storage, web interface, advanced partitions and power off |
+
+Home footer controls and page arrows have 44-pixel-high touch targets. The shared
+list UI uses at least 40 pixels of row content plus 4 pixels of spacing, with the
+whole row tappable and a separate 44-pixel-high **Back** button below the list.
+List rows also activate on the first tap after release; boards that do not opt
+in retain the previous behavior of selecting a row before tapping it again.
+Touch and legacy navigation flags are consumed together under the input mutex.
+Fast touch polling remains enabled while tracking a tap. Dispatch waits for
+160 ms without a touch report to avoid a held finger activating the next screen.
+Actual touch feel still needs physical testing.
+
+Choose **Settings → Appearance / Color** to select an accent. The palette keeps
+white foreground text, a black background and subdued gray list bands; the home
+screen reads the current accent rather than capturing an old menu color. The
+boot animation and startup shortcut also follow the selected accent.
+
+| Preset | RGB565 accent |
+| --- | --- |
+| Electric Pink (default) | `0xF8B2` |
+| Violet | `0xB81F` |
+| Blue | `0x3D5F` |
+| Mint | `0x07D5` |
+| Amber | `0xFD20` |
+| Red | `0xF800` |
+| White | `0xFFFF` |
+
+Electric Pink uses RGB565 `0xF8B2`, derived from the source color `#FF1493` and
+quantized to the display's color format. It is the default for missing settings
+and is available explicitly in the selector; saved settings are still loaded.
+Selection uses existing configuration persistence, with no new configuration
+store. Firmware navigation and palette selection are implemented, not claims
+that the new firmware has passed build or hardware acceptance.
 
 ## Sources inspected on 2026-11-22
 
@@ -68,12 +126,15 @@ SDK release) gates configured keys on `on_key_gpio > 0`, excluding this board's
 GPIO0. The profile therefore does not expose a configurable keyboot setting.
 The same source enters the Launcher test partition on power-on and, by default,
 deep-sleep wake. The retained SDK ELF regenerates an identical candidate
-bootloader, and disassembly confirms the GPIO gate. Test these routes physically
-before relying on them to recover a failed application.
-GPIO0 held at power-on can enter ROM download mode; document the timing and
-distinguish ROM recovery from Launcher recovery. A compiled image alone proves
-neither route. Preserve a full verified flash and SD backup before approval to
-flash. Coordination, approval procedure and test tracking:
+bootloader, and disassembly confirms the GPIO gate. FM1 deep-sleep/touch return
+and one RESET recovery were physically observed, within the specific scope below;
+broader cold-power/startup-cancellation behavior remains untested.
+GPIO0 held at power-on is the hardware ROM download route; physical button timing
+has not been separately qualified. Native USB ROM read/programming has been used
+successfully. Distinguish ROM recovery from Launcher recovery, and preserve full
+verified flash and SD backups before programming. The coordinating project
+records the owner's later authorization for routine firmware transfers/flashing;
+public publication remains unauthorized. Coordination and test tracking:
 https://gitea.katrax.xyz/katrax/esp32-platform
 
 ## Physical qualification progress — 2026-11-22
@@ -81,9 +142,10 @@ https://gitea.katrax.xyz/katrax/esp32-platform
 Initial source 0f54fa8 was approved, sparsely flashed and independently verified.
 Boot/serial identity, visible landscape UI, touch wake and CFG/Main Menu navigation
 passed; FT6336U detected. SD mounted first/repeat boot, configuration persisted,
-and original FM1 NVS records remained intact. Touch corners, PSRAM integrity,
-FM1 application return subsequently passed; MIDI and recovery remain incomplete. Default dimmer was
-disabled during bring-up. Full original flash and relevant SD files are verified.
+and original FM1 NVS records remained intact. FM1 application return subsequently
+passed as described below. Touch corners, PSRAM integrity and real FM1 USB/MIDI
+remain incomplete. Default dimmer was disabled during bring-up. Full original
+flash and relevant SD files are verified.
 
 Native USB MSC enumerated and read 93 backed-up files, but exposed two defects
 before any firmware-library copy: advertised capacity smaller than MBR extent,
@@ -91,11 +153,27 @@ and missing native serial after safe eject. Candidate code f6253d6 compiles with
 physical card-size reporting and S3 hardware-CDC PHY reclaim on exit. These changes
 were approved, flashed application-only and independently verified. Capacity now
 covers the full partition and native serial returns after eject without RESET;
-see coordinating USB_FIX_FLASH_PROPOSAL and evidence.
+one observed return took 0.44 seconds. A later Windows Shell eject did not
+complete; a locked/cache-flushed dismount/eject fallback restored serial. These
+results do not qualify every OS eject path. See coordinating
+USB_FIX_FLASH_PROPOSAL and evidence.
 The generic fixes are separate commits/branches for possible future upstream review.
 
 FM1 Buddy v0.1.44-launcher.1 is installed through the SD browser. Actual table/
 application verification passed; original FM1 settings records retained. Owner
 confirms FM1 display/boot and working touch wake into Launcher from FM1 deep sleep,
 which qualifies the retained-pad release path once. Installed-app menu relaunch
-also passed. Real FM1 USB/MIDI and deliberate recovery/full restore remain pending.
+also passed, and normal restart retained FM1 selection. Real FM1 USB/MIDI requires
+the owner's separate manual test because the pedal uses the same USB connector
+as the workstation.
+
+The guarded recovery fixture was installed and intentionally panicked. It was
+then stopped in independent ROM; the owner's subsequent physical RESET returned
+to a responsive Launcher. The temporary `recove` menu entry remained until it
+was removed through Launcher's native partition-delete operation. That removed
+the table reference, not the unreferenced image bytes. Launcher and FM1 slots
+remain allocated, with free space beginning at `0x3C0000`. This is a narrowly
+observed RESET recovery and cleanup, not automatic fault-app deletion or proof
+of full rollback. Full-original and full-platform restoration tests were deferred
+under the owner's usability priority and remain **not performed**; verified
+original/current recovery images are retained by the coordinating project.
