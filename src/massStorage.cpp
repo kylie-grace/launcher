@@ -288,8 +288,11 @@ extern "C" bool tud_msc_test_unit_ready_cb(uint8_t lun) {
 
 extern "C" void tud_msc_capacity_cb(uint8_t lun, uint32_t *block_count, uint16_t *block_size) {
     (void)lun;
-    *block_count = SDM.numSectors();
-    *block_size = static_cast<uint16_t>(SDM.sectorSize());
+    const uint32_t sectorSize = SDM.sectorSize();
+    // SD_MMC.numSectors() counts filesystem data sectors, but readRAW/writeRAW
+    // address the whole card. Advertise the physical capacity, including the MBR.
+    *block_count = sectorSize ? SDM.cardSize() / sectorSize : 0;
+    *block_size = static_cast<uint16_t>(sectorSize);
 }
 
 extern "C" bool tud_msc_start_stop_cb(uint8_t lun, uint8_t power_condition, bool start, bool load_eject) {
