@@ -6,6 +6,13 @@
 #include <Wire.h>
 #include <driver/gpio.h>
 #include <interface.h>
+#if defined(LARGE_TOUCH_HOME) && defined(ANALOG_BAT_PIN)
+#include <mutex>
+#include <soc/soc_caps.h>
+#if SOC_USB_SERIAL_JTAG_SUPPORTED
+#include <driver/usb_serial_jtag.h>
+#endif
+#endif
 #if defined(HAS_TOUCH_SLEEP)
 #include "sd_functions.h"
 #include "serial_console.h"
@@ -92,6 +99,48 @@ void _post_setup_gpio() {
 }
 
 void _setBrightness(uint8_t brightval) { hal_bright_set(TFT_BL, brightval); }
+
+#if defined(LARGE_TOUCH_HOME) && defined(ANALOG_BAT_PIN)
+LauncherBatteryStatus getBatteryStatus() {
+    static std::mutex lock;
+    std::lock_guard<std::mutex> guard(lock); // UI and read-only UART diagnostics
+    static bool initialized = false, sampled = false;
+    static uint32_t lastSample = 0;
+    static LauncherBatteryStatus cached;
+    if (!initialized) {
+        launcherGpioInput(ANALOG_BAT_PIN);
+        analogSetPinAttenuation(ANALOG_BAT_PIN, ADC_11db);
+        (void)analogReadMilliVolts(ANALOG_BAT_PIN);
+        initialized = true;
+    }
+    const uint32_t now = launcherMillis();
+    if (!sampled || now - lastSample >= 1000) {
+        uint32_t sum = 0;
+        for (unsigned sample = 0; sample < 8; ++sample) sum += analogReadMilliVolts(ANALOG_BAT_PIN);
+        // Official FNK0104S schematic: R14=R15=100K, BAT_ADC on GPIO9.
+        cached.millivolts = static_cast<int>((sum * 2 + 4) / 8);
+        cached.percent = launcherBatteryPercentFromMillivolts(cached.millivolts);
+        sampled = true;
+        lastSample = now;
+    }
+    // TP4054 CHRG and VBUS are not routed to an ESP32 sense input. The BAT
+    // node can also rise with no cell attached, so neither voltage nor USB
+    // data traffic establishes cell presence, charging, or charge completion.
+    cached.chargeState = LauncherBatteryStatus::ChargeState::Unknown;
+#if SOC_USB_SERIAL_JTAG_SUPPORTED
+    cached.usbDataConnected = usb_serial_jtag_is_connected();
+#endif
+    return cached;
+}
+
+int getBattery() {
+    const int percent = getBatteryStatus().percent;
+    return percent < 0 ? 0 : percent; // legacy callers expect a 0..100 integer
+}
+
+// Suppress the generic weak hook's USB/voltage-step charging guess here.
+bool isCharging() { return false; }
+#endif
 
 void InputHandler(void) {
 #if defined(HAS_TOUCH_SLEEP)

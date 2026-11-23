@@ -28,6 +28,36 @@ uint16_t blend(uint16_t base, uint16_t ink, unsigned amount) {
 int homeHeight() { return (rotation & 1) ? panelWidth() : panelHeight(); }
 int appsPerPage() { return tftWidth >= 400 ? 4 : 2; }
 
+#if defined(ANALOG_BAT_PIN)
+void refreshBatteryHeader(bool force) {
+    static int lastPercent = -2;
+    static LauncherBatteryStatus::ChargeState lastCharge = LauncherBatteryStatus::ChargeState::Unknown;
+    const LauncherBatteryStatus status = getBatteryStatus();
+    if (!force && status.percent == lastPercent && status.chargeState == lastCharge) return;
+    lastPercent = status.percent;
+    lastCharge = status.chargeState;
+    const int x = tftWidth - 180;
+    const uint16_t foreground = getComplementaryColor(BGCOLOR);
+    const uint16_t muted = blend(BGCOLOR, foreground, 56);
+    tft->fillRect(x, 4, 112, 44, BGCOLOR);
+    tft->drawRoundRect(x, 14, 25, 14, 2, ALCOLOR);
+    tft->fillRect(x + 25, 18, 3, 6, ALCOLOR);
+    if (status.percent >= 0)
+        tft->fillRect(x + 3, 17, 19 * status.percent / 100, 8, ALCOLOR);
+    const String percent = status.percent >= 0 ? "~" + String(status.percent) + "%" : "--%";
+    tft->setTextSize(2);
+    tft->setTextColor(foreground);
+    tft->drawString(percent, x + 34, 11);
+    const char *charge = "Charge: n/a";
+    if (status.chargeState == LauncherBatteryStatus::ChargeState::Charging) charge = "Charging";
+    else if (status.chargeState == LauncherBatteryStatus::ChargeState::NotCharging) charge = "Not charging";
+    tft->setTextSize(1);
+    tft->setTextColor(muted);
+    tft->drawString(charge, x, 33);
+    if (!force) tft->display(false);
+}
+#endif
+
 void clearInput() {
     launcherInputLock();
     resetGlobals();
@@ -106,19 +136,20 @@ std::vector<MenuOptions> controlsFor(
     const int width = tftWidth;
     const int height = homeHeight();
     const int footerY = height - 58;
+    const int cardsY = pages > 1 ? 110 : 70;
     const int first = page * appsPerPage();
     const int count = std::min(appsPerPage(), static_cast<int>(apps.size()) - first);
     const int cols = count == 1 || width < 400 ? 1 : 2;
     const int rows = count > 0 ? (count + cols - 1) / cols : 1;
     const int cardWidth = (width - 32 - (cols - 1) * 12) / cols;
-    const int cardHeight = (footerY - 82 - (rows - 1) * 12) / rows;
+    const int cardHeight = (footerY - cardsY - 12 - (rows - 1) * 12) / rows;
 
     for (int i = 0; i < count; ++i) {
         const auto &app = apps[first + i];
         const String label = app.label;
         const String title = appTitle(app);
         controls.push_back({title, "Tap to launch", [label]() { launcherBootAppByLabel(label.c_str()); }});
-        controls.back().setCoords(16 + (i % cols) * (cardWidth + 12), 70 + (i / cols) * (cardHeight + 12),
+        controls.back().setCoords(16 + (i % cols) * (cardWidth + 12), cardsY + (i / cols) * (cardHeight + 12),
                                   cardWidth, cardHeight);
     }
 
@@ -142,9 +173,9 @@ std::vector<MenuOptions> controlsFor(
 
     if (pages > 1) {
         controls.push_back({"<", "", [&page]() { --page; }, page > 0});
-        controls.back().setCoords(width - 188, 4, 44, 44);
+        controls.back().setCoords(width / 2 - 78, 52, 44, 44);
         controls.push_back({">", "", [&page]() { ++page; }, page + 1 < pages});
-        controls.back().setCoords(width - 112, 4, 44, 44);
+        controls.back().setCoords(width / 2 + 34, 52, 44, 44);
     }
     return controls;
 }
@@ -159,14 +190,19 @@ void drawHome(
     const int appCount = std::min(appsPerPage(), static_cast<int>(apps.size()) - page * appsPerPage());
     tft->fillScreen(BGCOLOR);
     tft->fillRoundRect(16, 14, 5, 24, 2, ALCOLOR);
-    const int titleSize = width < 400 && pages > 1 ? 2 : 3;
+    const int titleSize = width < 400 ? 2 : 3;
     text("Launcher", 31, titleSize == 3 ? 13 : 17, titleSize, foreground);
-    text("Choose an app", 18, 47, 1, muted);
+    const int subtitleY = pages > 1 ? 70 : 54;
+    text(width < 400 && pages > 1 ? "Apps" : "Choose an app", 18, subtitleY, 1, muted);
     const String count = String(static_cast<unsigned>(apps.size())) +
-                         (apps.size() == 1 ? " app installed" : " apps installed");
+                         (width < 400 && pages > 1 ? " apps" :
+                          apps.size() == 1 ? " app installed" : " apps installed");
     tft->setTextSize(1);
-    text(count, width - 18 - tft->textWidth(count), 54, 1, muted);
-    if (pages > 1) centered(String(page + 1) + "/" + String(pages), width - 128, 22, 1, muted);
+    text(count, width - 18 - tft->textWidth(count), subtitleY, 1, muted);
+    if (pages > 1) centered(String(page + 1) + "/" + String(pages), width / 2, 70, 1, muted);
+#if defined(ANALOG_BAT_PIN)
+    refreshBatteryHeader(true);
+#endif
 
     if (apps.empty()) {
         tft->fillRoundRect(16, 70, width - 32, homeHeight() - 140, 10,
@@ -188,9 +224,10 @@ void drawHome(
 
         if (static_cast<int>(i) < appCount) {
             const int font = appCount == 1 ? 3 : 2;
-            const int titleY = item.y + (item.h > 100 ? (item.h - font * 8 - 25) / 2 : 14);
+            const bool compact = item.h < 80;
+            const int titleY = item.y + (item.h > 100 ? (item.h - font * 8 - 25) / 2 : compact ? 8 : 14);
             appName(item.name, item.x + 17, titleY, item.w - 58, font, labelColor);
-            text(item.text, item.x + 18, item.y + item.h - 27, 2, muted);
+            text(item.text, item.x + 18, item.y + item.h - (compact ? 15 : 27), compact ? 1 : 2, muted);
             const int arrowX = item.x + item.w - 23;
             const int arrowY = item.y + item.h / 2;
             tft->drawLine(arrowX - 5, arrowY - 7, arrowX + 2, arrowY, ALCOLOR);
@@ -226,6 +263,9 @@ void launcherTouchHome() {
     bool trackingTouch = false;
     unsigned long lastTouchAt = 0;
     bool redraw = true;
+#if defined(ANALOG_BAT_PIN)
+    unsigned long lastBatteryAt = launcherMillis();
+#endif
     LauncherTouchEntryGate entryGate(launcherMillis());
     LongPress = true; // sample held entry contacts continuously until they lift
     clearInput();
@@ -235,6 +275,12 @@ void launcherTouchHome() {
             drawHome(apps, controls, selected, page, pages);
             redraw = false;
         }
+#if defined(ANALOG_BAT_PIN)
+        if (launcherMillis() - lastBatteryAt >= 2000) {
+            lastBatteryAt = launcherMillis();
+            refreshBatteryHeader(false);
+        }
+#endif
 
         int touchX = 0, touchY = 0;
         bool touched = false;

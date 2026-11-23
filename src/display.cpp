@@ -233,6 +233,10 @@ void TouchFooter2(uint16_t color) {
 ***************************************************************************************/
 void initDisplay(bool doAll) {
 #ifndef HEADLESS
+    int bootHeight = tftHeight;
+#if defined(LARGE_TOUCH_HOME)
+    bootHeight = (rotation & 1) ? panelWidth() : panelHeight();
+#endif
     static uint8_t _name = launcherRandom(0, 3);
     String name = "@Pirata";
     String txt;
@@ -261,7 +265,7 @@ void initDisplay(bool doAll) {
 
     if (_name == 1) name = "u/bmorcelli";
     else if (_name == 2) name = "gh/bmorcelli";
-    tft->drawRoundRect(3, 3, tftWidth - 6, tftHeight - 6, 5, bootColor);
+    tft->drawRoundRect(3, 3, tftWidth - 6, bootHeight - 6, 5, bootColor);
 
     int matrixTopMargin = 10;
 #if !defined(LARGE_TOUCH_HOME) && (defined(HAS_TOUCH) || defined(HAS_KEYBOARD) || defined(USE_CARDKB2))
@@ -285,7 +289,7 @@ void initDisplay(bool doAll) {
     int rowBufferY = _y;
 #endif
 
-    while (tft->getCursorY() < (tftHeight - (LH + 4))) {
+    while (tft->getCursorY() < (bootHeight - (LH + 4))) {
         cor = launcherRandom(0, 11);
         tft->setTextSize(_fp);
         show = launcherRandom(0, 40);
@@ -316,9 +320,9 @@ void initDisplay(bool doAll) {
             } else if (_x < 10) {
                 _x = 10;
             }
-            if (_y >= (tftHeight - (LH * _fp + LH * _fp / 2))) break;
+            if (_y >= (bootHeight - (LH * _fp + LH * _fp / 2))) break;
             tft->setCursor(_x, _y);
-            if (_y > (tftHeight - (LH * _fm + LH * _fp / 2)) &&
+            if (_y > (bootHeight - (LH * _fm + LH * _fp / 2)) &&
                 _x >= (tftWidth - ((LW * _fp + 4) + LW * _fp * name.length()))) {
 #if defined(E_PAPER_DISPLAY)
                 if (batchRow) rowBuffer += name;
@@ -338,7 +342,7 @@ void initDisplay(bool doAll) {
                 _x += LW * _fp;
             }
         } else {
-            if (_y > (tftHeight - (LH * _fm + LH * _fp / 2)) &&
+            if (_y > (bootHeight - (LH * _fm + LH * _fp / 2)) &&
                 _x >= (tftWidth - ((LW * _fp + 4) + LW * _fp * name.length())))
                 _x += LW * _fp * name.length();
             else _x += LW * _fp;
@@ -362,11 +366,12 @@ void initDisplay(bool doAll) {
     const String title = "Launcher";
     const int32_t titleX = (tftWidth - tft->textWidth(title, 1)) / 2;
 
-    drawOutlinedText(title, titleX, tftHeight / 2 - 10, bootColor, BGCOLOR, 3);
+    drawOutlinedText(title, titleX, bootHeight / 2 - 10, bootColor, BGCOLOR, 3);
 
     tft->setTextSize(_fg);
     tft->setTextColor(bootColor);
 
+#if !defined(LARGE_TOUCH_HOME)
     String selectedAppName = launcherSelectedBootAppName();
     if (!selectedAppName.isEmpty()) {
         selectedAppName = selectedAppName.substring(0, tftWidth / (_fm * LW) - 4);
@@ -377,6 +382,7 @@ void initDisplay(bool doAll) {
     }
 
     if (doAll) TouchFooter2(bootColor);
+#endif
     tft->display(false);
     vTaskDelay(50 / portTICK_PERIOD_MS);
 #endif

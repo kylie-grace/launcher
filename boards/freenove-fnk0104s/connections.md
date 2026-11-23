@@ -208,3 +208,30 @@ and retained output pads are released on startup to support repeated cycles.
 No partition, app-selection or theme change is needed. Measured sleep current
 is not established. Build and physical qualification are recorded separately in
 the coordinating project's TESTING/STATUS and issue9.
+
+## Battery estimate and charging visibility
+
+The [official 4-inch schematic at reference revision 90004f8](https://github.com/Freenove/Freenove_ESP32_S3_Display/blob/90004f874ed567b3c09d534d021172cb716e61a1/Schematic/4.0inch_ESP32-S3_Display_Schematic.pdf),
+page 1, "Battery Charge and Discharge Circuit", shows BAT+ through R14=100K
+to BAT_ADC and R15=100K to ground. BAT_ADC reaches ESP32-S3 GPIO9, so the
+calibrated ADC millivolts are multiplied by two. No vendor code or artwork is
+copied. The board uses a TP4054 charger; its CHRG output is not routed to an
+ESP32 input, nor is there a VBUS sense input. This schematic does not expose
+software-readable charge current, charge completion or cell presence.
+
+The owner reports a MakerFocus 3000 mAh battery on the BAT connector. The
+[manufacturer's matching product family](https://www.makerfocus.com/products/makerfocus-3-7v-3000mah-lithium-rechargeable-battery-1s-3c-lipo-battery-pack-of-4)
+is a 3.7 V / 1S LiPo. Capacity does not turn this voltage measurement into a
+fuel gauge. The displayed `~` estimate maps 3.30 V to 0% and 4.15 V to 100%,
+clamps within 0..100, and reports unavailable outside 2.5..4.4 V. Eight calibrated
+samples are averaged and cached for one second. Load, charging, divider/ADC
+error and the cell's discharge curve affect the estimate; physical accuracy
+and usable runtime have not been qualified.
+
+`getBatteryStatus()` reports charging as **Unknown**. USB data-host detection is
+a separate field and never asserts charging or wall-adapter detection. The BAT
+node may rise toward charger voltage even without a battery, so software cannot
+infer cell presence from it. The profile overrides the generic `isCharging()`
+guess; the UI shows `Charge: --`, never an inferred charging bolt. Legacy
+`getBattery()` callers receive 0 for unavailable readings, while the typed API
+retains -1. Other ES3C profiles keep their existing behavior.

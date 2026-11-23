@@ -51,6 +51,11 @@ void powerOff();
 bool sleepForTouch();
 #endif
 
+#if defined(LARGE_TOUCH_HOME) && defined(ANALOG_BAT_PIN)
+#include "battery_status.h"
+LauncherBatteryStatus getBatteryStatus();
+#endif
+
 /*********************************************************************
 ** Function: reboot
 ** location: mykeyboard.cpp

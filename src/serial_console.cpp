@@ -18,6 +18,9 @@
 #include <esp_ota_ops.h>
 #include <globals.h>
 #include <vector>
+#if defined(LARGE_TOUCH_HOME) && defined(ANALOG_BAT_PIN)
+#include <interface.h>
+#endif
 #if defined(HAS_TOUCH_SLEEP)
 #include <mutex>
 
@@ -926,6 +929,20 @@ static void printVersion() { launcherConsolePrintln("Launcher " LAUNCHER); }
 
 static void printWhoami() { launcherConsolePrintln(device_name.c_str()); }
 
+#if defined(LARGE_TOUCH_HOME) && defined(ANALOG_BAT_PIN)
+static void printBatteryStatus() {
+    const LauncherBatteryStatus status = getBatteryStatus();
+    const char *charge = "unknown";
+    if (status.chargeState == LauncherBatteryStatus::ChargeState::Charging) charge = "charging";
+    else if (status.chargeState == LauncherBatteryStatus::ChargeState::NotCharging) charge = "not_charging";
+    char result[192];
+    snprintf(result, sizeof(result),
+             "{\"battery_mv\":%d,\"percent_estimate\":%d,\"charge_state\":\"%s\",\"usb_data_connected\":%s}",
+             status.millivolts, status.percent, charge, status.usbDataConnected ? "true" : "false");
+    launcherConsolePrintln(result);
+}
+#endif
+
 static void printHelp() {
     launcherConsolePrintln("Commands:");
     launcherConsolePrintln("  nav <NextPress|PrevPress|SelPress|EscPress>");
@@ -954,6 +971,9 @@ static void printHelp() {
     launcherConsolePrintln("  wifi list");
     launcherConsolePrintln("  wifi hosted retry");
     launcherConsolePrintln("  settings get");
+#if defined(LARGE_TOUCH_HOME) && defined(ANALOG_BAT_PIN)
+    launcherConsolePrintln("  battery  (read-only voltage estimate; charge state may be unknown)");
+#endif
     launcherConsolePrintln("  settings set <json>");
 #if defined(SDIO2_CLK)
     launcherConsolePrintln("  sdio show");
@@ -1014,6 +1034,10 @@ static void handleSerialCommand(const String &line) {
 #endif
     } else if (cmd.equalsIgnoreCase("version")) {
         printVersion();
+#if defined(LARGE_TOUCH_HOME) && defined(ANALOG_BAT_PIN)
+    } else if (cmd.equalsIgnoreCase("battery")) {
+        printBatteryStatus();
+#endif
     } else if (cmd.equalsIgnoreCase("whoami")) {
         printWhoami();
     } else {
