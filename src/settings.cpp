@@ -651,7 +651,11 @@ void settings_menu() {
              }                                                                          },
 #endif
 #if !defined(E_PAPER_DISPLAY)
+#if defined(LARGE_TOUCH_HOME)
+            {"Appearance / Color",
+#else
             {"UI Color",
+#endif
                                    [=]() {
                  setUiColor();
                  saveConfigs();
@@ -989,7 +993,28 @@ void setBrightnessMenu() {
 **  Function: setUiColor
 **  Change Ui Color scheme
 **********************************************************************/
+#if defined(LARGE_TOUCH_HOME)
+static void setTouchAccent(uint16_t accent) {
+    FGCOLOR = 0xFFFF;
+    BGCOLOR = 0x0000;
+    ALCOLOR = accent;
+    odd_color = 0x1082;
+    even_color = 0x18C3;
+}
+#endif
+
 void setUiColor() {
+#if defined(LARGE_TOUCH_HOME)
+    options = {
+        {"Electric Pink", []() { setTouchAccent(0xF8B2); }, 0xF8B2},
+        {"Violet", []() { setTouchAccent(0xB81F); }, 0xB81F},
+        {"Blue", []() { setTouchAccent(0x3D5F); }, 0x3D5F},
+        {"Mint", []() { setTouchAccent(0x07D5); }, 0x07D5},
+        {"Amber", []() { setTouchAccent(0xFD20); }, 0xFD20},
+        {"Red", []() { setTouchAccent(0xF800); }, 0xF800},
+        {"White", []() { setTouchAccent(0xFFFF); }, 0xFFFF},
+    };
+#else
     options = {
         {"Default",
          [&]() {
@@ -1048,6 +1073,7 @@ void setUiColor() {
              even_color = 0xb596;
          }, _CLR_(FGCOLOR, 0x0000)},
     };
+#endif
     loopOptions(options);
     displayRedStripe("Saving...");
 }
@@ -1237,6 +1263,8 @@ void defaultValues() {
     ALCOLOR = 0x8888;
     odd_color = 0x5555;
     even_color = 0x2222;
+#elif defined(LARGE_TOUCH_HOME)
+    setTouchAccent(0xF8B2);
 #else
     FGCOLOR = 0x07E0;
     BGCOLOR = 0x0000;

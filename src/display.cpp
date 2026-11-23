@@ -237,6 +237,17 @@ void initDisplay(bool doAll) {
     String name = "@Pirata";
     String txt;
     int cor, _x, _y, show;
+    uint16_t bootColor = FGCOLOR;
+    uint16_t oddBootColor = odd_color, evenBootColor = even_color;
+#if defined(LARGE_TOUCH_HOME)
+    bootColor = ALCOLOR;
+    auto dimAccent = [](uint16_t color, unsigned percent) -> uint16_t {
+        return ((((color >> 11) & 31) * percent / 100) << 11) |
+               ((((color >> 5) & 63) * percent / 100) << 5) | ((color & 31) * percent / 100);
+    };
+    oddBootColor = dimAccent(bootColor, 35);
+    evenBootColor = dimAccent(bootColor, 60);
+#endif
 
 #ifdef E_PAPER_DISPLAY // epaper display draws only once
     static bool runOnce = false;
@@ -250,7 +261,7 @@ void initDisplay(bool doAll) {
 
     if (_name == 1) name = "u/bmorcelli";
     else if (_name == 2) name = "gh/bmorcelli";
-    tft->drawRoundRect(3, 3, tftWidth - 6, tftHeight - 6, 5, FGCOLOR);
+    tft->drawRoundRect(3, 3, tftWidth - 6, tftHeight - 6, 5, bootColor);
 
     int matrixTopMargin = 10;
 #if defined(HAS_TOUCH) || defined(HAS_KEYBOARD) || defined(USE_CARDKB2)
@@ -282,10 +293,10 @@ void initDisplay(bool doAll) {
             if (cor == 10) {
                 txt = " ";
             } else if (cor & 1) {
-                tft->setTextColor(odd_color, BGCOLOR);
+                tft->setTextColor(oddBootColor, BGCOLOR);
                 txt = String(cor);
             } else {
-                tft->setTextColor(even_color, BGCOLOR);
+                tft->setTextColor(evenBootColor, BGCOLOR);
                 txt = String(cor);
             }
 
@@ -314,7 +325,7 @@ void initDisplay(bool doAll) {
                 else
 #endif
                 {
-                    tft->setTextColor(FGCOLOR);
+                    tft->setTextColor(bootColor);
                     tft->print(name);
                 }
                 _x += LW * _fp * name.length();
@@ -351,21 +362,21 @@ void initDisplay(bool doAll) {
     const String title = "Launcher";
     const int32_t titleX = (tftWidth - tft->textWidth(title, 1)) / 2;
 
-    drawOutlinedText(title, titleX, tftHeight / 2 - 10, FGCOLOR, BGCOLOR, 3);
+    drawOutlinedText(title, titleX, tftHeight / 2 - 10, bootColor, BGCOLOR, 3);
 
     tft->setTextSize(_fg);
-    tft->setTextColor(FGCOLOR);
+    tft->setTextColor(bootColor);
 
     String selectedAppName = launcherSelectedBootAppName();
     if (!selectedAppName.isEmpty()) {
         selectedAppName = selectedAppName.substring(0, tftWidth / (_fm * LW) - 4);
         tft->setTextSize(_fm);
-        tft->setTextColor(FGCOLOR, BGCOLOR);
+        tft->setTextColor(bootColor, BGCOLOR);
         int appTextY = tftHeight - (1.5 * (_fm * LH) + 10);
         tft->drawCentreString(" " + selectedAppName + " ", tftWidth / 2, appTextY, 1);
     }
 
-    if (doAll) TouchFooter2();
+    if (doAll) TouchFooter2(bootColor);
     tft->display(false);
     vTaskDelay(50 / portTICK_PERIOD_MS);
 #endif
@@ -678,7 +689,16 @@ Opt_Coord drawOptions(
     if (index < 0) index = 0;
     if (index >= arraySize) index = arraySize - 1;
 
-    int lineHeight = _fm * LH;
+    const int textHeight = _fm * LH;
+    int lineHeight = textHeight;
+    int viewportHeight = tftHeight;
+#if defined(HAS_TOUCH) && defined(LARGE_TOUCH_HOME)
+    // Keep a separate, finger-sized Back control below the scrolling list.
+    const int fullHeight = (rotation & 1) ? panelWidth() : panelHeight();
+    viewportHeight = fullHeight - 56;
+    if (lineHeight < 40) lineHeight = 40;
+#endif
+    const int textOffsetY = (lineHeight - textHeight) / 2;
     const int rowSpacing = 4;
     const int paddingTop = 4;
     const int paddingBottom = 4;
@@ -687,8 +707,12 @@ Opt_Coord drawOptions(
     int contentWidth = border ? static_cast<int>(tftWidth * 0.8f) : tftWidth - 4;
     if (contentWidth < 1) contentWidth = tftWidth;
     int boxX = border ? (tftWidth - contentWidth) / 2 : 2;
+#if defined(HAS_TOUCH) && defined(LARGE_TOUCH_HOME)
+    contentWidth = tftWidth - 16;
+    boxX = 8;
+#endif
 
-    int availableHeight = border ? (tftHeight - 20) : (tftHeight - 4);
+    int availableHeight = border ? (viewportHeight - 20) : (viewportHeight - 4);
     int minHeight = lineHeight + paddingTop + paddingBottom;
     if (availableHeight < minHeight) availableHeight = minHeight;
 
@@ -776,14 +800,14 @@ Opt_Coord drawOptions(
         paddingTop + paddingBottom + rowsForHeight * lineHeight + (rowsForHeight - 1) * rowSpacing;
     int boxY;
     if (border) {
-        boxY = (tftHeight - contentHeight) / 2;
+        boxY = (viewportHeight - contentHeight) / 2;
         if (boxY < 10) boxY = 10;
-        if (boxY + contentHeight > tftHeight - 10) boxY = tftHeight - 10 - contentHeight;
+        if (boxY + contentHeight > viewportHeight - 10) boxY = viewportHeight - 10 - contentHeight;
         if (boxY < 10) boxY = 10;
         if (boxY < 0) boxY = 0;
     } else {
         boxY = 2;
-        contentHeight = tftHeight - 4;
+        contentHeight = viewportHeight - 4;
     }
     coord.boxX = boxX;
     coord.boxY = boxY;
@@ -816,12 +840,15 @@ Opt_Coord drawOptions(
     tft->setTextSize(_fm);
 
     if (!partialRedraw) {
+#if defined(HAS_TOUCH) && defined(LARGE_TOUCH_HOME)
+        tft->fillRect(0, 0, tftWidth, fullHeight, bgcolor);
+#endif
         if (border) {
             if (firstItemSelected) tft->fillRoundRect(boxX, boxY, contentWidth, contentHeight, 5, bgcolor);
             tft->drawRoundRect(boxX, boxY, contentWidth, contentHeight, 5, fgcolor);
         } else {
-            if (firstItemSelected) tft->fillRoundRect(3, 3, tftWidth - 6, tftHeight - 6, 5, bgcolor);
-            tft->drawRoundRect(2, 2, tftWidth - 4, tftHeight - 4, 5, fgcolor);
+            if (firstItemSelected) tft->fillRoundRect(boxX + 1, 3, contentWidth - 2, viewportHeight - 6, 5, bgcolor);
+            tft->drawRoundRect(boxX, 2, contentWidth, viewportHeight - 4, 5, fgcolor);
         }
     }
 
@@ -841,9 +868,9 @@ Opt_Coord drawOptions(
             int navX =
                 boxX + paddingSide + 0 > ((lineWidth - textWidth) / 2) ? 0 : ((lineWidth - textWidth) / 2);
             tft->fillRect(boxX + paddingSide, rowTop, lineWidth, lineHeight, bgcolor);
-            tft->setCursor(navX, rowTop);
+            tft->setCursor(navX, rowTop + textOffsetY);
             tft->setTextColor(alcolor, bgcolor);
-            tft->drawCentreString(text, tftWidth / 2, rowTop, 1);
+            tft->drawCentreString(text, tftWidth / 2, rowTop + textOffsetY, 1);
         }
 
         MenuOptions navItem("", isUp ? "-" : "+", nullptr, true, false);
@@ -853,7 +880,13 @@ Opt_Coord drawOptions(
         rowIndex++;
     };
 #ifdef HAS_TOUCH
-    if (showPageUp) { addNavLine("-- Page Up --", true, !partialRedraw); }
+    if (showPageUp) {
+#ifdef LARGE_TOUCH_HOME
+        addNavLine("Previous page", true, !partialRedraw);
+#else
+        addNavLine("-- Page Up --", true, !partialRedraw);
+#endif
+    }
 #endif
     for (int i = 0; i < optionCount && (start + i) < arraySize; ++i) {
         ALIVIATE_TASK;
@@ -861,6 +894,13 @@ Opt_Coord drawOptions(
         int rowTop = textStartY + rowIndex * (lineHeight + rowSpacing);
         int rowLeft = boxX + paddingSide;
         bool rowNeedsPaint = !partialRedraw || optionIndex == index || optionIndex == prevIndex;
+#if defined(HAS_TOUCH) && defined(LARGE_TOUCH_HOME)
+        if (rowNeedsPaint) {
+            tft->fillRoundRect(rowLeft, rowTop, lineWidth, lineHeight, 4, bgcolor);
+            if (optionIndex == index)
+                tft->drawRoundRect(rowLeft, rowTop, lineWidth, lineHeight, 4, alcolor);
+        }
+#endif
         if (rowNeedsPaint && i > 0)
             tft->fillRect(rowLeft, rowTop - rowSpacing, lineWidth, rowSpacing, bgcolor);
         int prefixWidth = 0;
@@ -868,6 +908,9 @@ Opt_Coord drawOptions(
 #ifdef HAS_TOUCH
         int escWidth = 0;
         bool showEscLabel = (!border && i == 0);
+#ifdef LARGE_TOUCH_HOME
+        showEscLabel = false;
+#endif
 #endif
 #ifdef HAS_TOUCH
         if (RES && !border) {
@@ -877,7 +920,7 @@ Opt_Coord drawOptions(
 
         char indicatorChar = (optionIndex == index) ? '>' : ' ';
         if (rowNeedsPaint) {
-            tft->setCursor(cursorX, rowTop);
+            tft->setCursor(cursorX, rowTop + textOffsetY);
             tft->setTextColor(fgcolor, bgcolor);
             tft->print(indicatorChar);
         }
@@ -899,7 +942,7 @@ Opt_Coord drawOptions(
             int escX = boxX + paddingSide + lineWidth - escWidth;
             if (escX < labelX) escX = labelX;
             if (rowNeedsPaint) {
-                tft->setCursor(escX, rowTop);
+                tft->setCursor(escX, rowTop + textOffsetY);
                 tft->setTextColor(alcolor, bgcolor);
                 tft->print(escText);
             }
@@ -925,18 +968,21 @@ Opt_Coord drawOptions(
         snprintf(txt, sizeof(txt), "%-*s", labelCharLimit, opt[optionIndex].label.c_str());
 
         if (rowNeedsPaint) {
-            tft->setCursor(labelX, rowTop);
+            tft->setCursor(labelX, rowTop + textOffsetY);
             tft->setTextColor(color, bgcolor);
             tft->print(txt);
         }
 
         MenuOptions optItem(String(optionIndex), "", nullptr, true, optionIndex == index);
         optItem.setCoords(labelX, rowTop, 0 > labelWidth ? 0 : labelWidth, lineHeight + rowSpacing);
+#if defined(HAS_TOUCH) && defined(LARGE_TOUCH_HOME)
+        optItem.setCoords(rowLeft, rowTop, lineWidth, lineHeight + rowSpacing);
+#endif
         t_menu.push_back(optItem);
 
         if (optionIndex == index) {
             coord.x = labelX;
-            coord.y = rowTop;
+            coord.y = rowTop + textOffsetY;
             coord.size = labelCharLimit;
             coord.fgcolor = color;
             coord.bgcolor = bgcolor;
@@ -945,7 +991,25 @@ Opt_Coord drawOptions(
         rowIndex++;
     }
 #ifdef HAS_TOUCH
-    if (showPageDown) { addNavLine("-- Page Down --", false, !partialRedraw); }
+    if (showPageDown) {
+#ifdef LARGE_TOUCH_HOME
+        addNavLine("Next page", false, !partialRedraw);
+#else
+        addNavLine("-- Page Down --", false, !partialRedraw);
+#endif
+    }
+#endif
+#if defined(HAS_TOUCH) && defined(LARGE_TOUCH_HOME)
+    const int backY = fullHeight - 52;
+    MenuOptions backItem("", "ESC", nullptr, true, false);
+    backItem.setCoords(8, backY, tftWidth - 16, 44);
+    t_menu.push_back(backItem);
+    if (!partialRedraw) {
+        tft->fillRoundRect(8, backY, tftWidth - 16, 44, 7, bgcolor);
+        tft->drawRoundRect(8, backY, tftWidth - 16, 44, 7, alcolor);
+        tft->setTextColor(fgcolor, bgcolor);
+        tft->drawCentreString("Back", tftWidth / 2, backY + (44 - textHeight) / 2, 1);
+    }
 #endif
     if (partialRedraw) {
         tft->display(false);
@@ -962,7 +1026,9 @@ Opt_Coord drawOptions(
             rowIndex++;
         }
     }
+#if !defined(LARGE_TOUCH_HOME)
     TouchFooter(FGCOLOR);
+#endif
     tft->display(false);
 
     return coord;
@@ -1166,6 +1232,10 @@ std::vector<MenuOptions> &launcherBootAppShortcuts() {
 **                 height, in pixels, occupied by the cards.
 ***************************************************************************************/
 int drawBootAppShortcuts(std::vector<MenuOptions> &opt) {
+    uint16_t shortcutColor = FGCOLOR;
+#if defined(LARGE_TOUCH_HOME)
+    shortcutColor = ALCOLOR;
+#endif
     uint8_t size = opt.size();
 
     if (size < 1) return 0;
@@ -1195,12 +1265,12 @@ int drawBootAppShortcuts(std::vector<MenuOptions> &opt) {
         opt[i].setCoords(x, by, boxW - 2, boxH);
 
         // tft->fillRoundRect(x, by, boxW - 2, boxH, 3, BGCOLOR);
-        tft->drawRoundRect(x, by, boxW - 2, boxH, 3, FGCOLOR);
+        tft->drawRoundRect(x, by, boxW - 2, boxH, 3, shortcutColor);
 
         String name = opt[i].name;
         if (static_cast<int>(name.length()) > maxNameChars) name = name.substring(0, maxNameChars);
         tft->setTextSize(_fm);
-        tft->setTextColor(FGCOLOR, BGCOLOR);
+        tft->setTextColor(shortcutColor, BGCOLOR);
         tft->drawCentreString(name, x + (boxW - 2) / 2, by + boxH / 2 - (LH * _fm) / 2, 1);
 
         if (i < 10) { // Only the first 10 apps have a keyboard digit shortcut (1..9,0)
@@ -1289,6 +1359,12 @@ int loopOptions(std::vector<Option> &options, bool bright, uint16_t al, uint16_t
 #if defined(HAS_TOUCH)
     bool escRequested = false; // set only by the explicit [ESC] label (touch, border==false)
 #endif
+#if defined(HAS_TOUCH) && defined(LARGE_TOUCH_HOME)
+    bool trackingTouch = false;
+    unsigned long lastTouchAt = 0;
+    int pendingHit = -1;
+    LongPress = false;
+#endif
     log_i("Number of options: %d", options.size());
     int numOpt = options.size() - 1;
     Opt_Coord coord;
@@ -1297,6 +1373,10 @@ int loopOptions(std::vector<Option> &options, bool bright, uint16_t al, uint16_t
     int min_idx = 255;
     LongPressTmp = launcherMillis();
     while (1) {
+#if defined(HAS_TOUCH) && defined(LARGE_TOUCH_HOME)
+        bool previousRequested = false, nextRequested = false;
+        bool selectRequested = false, backRequested = false;
+#endif
         if (redraw) {
             list = {};
             bool wasFirstDraw = firstDraw;
@@ -1327,6 +1407,53 @@ int loopOptions(std::vector<Option> &options, bool bright, uint16_t al, uint16_t
 
 #if defined(HAS_ENCODER) || defined(HAS_TOUCH) || defined(HAS_KEYBOARD)
 #if defined(HAS_TOUCH)
+#if defined(LARGE_TOUCH_HOME)
+        int touchX = 0, touchY = 0;
+        bool touched = false;
+        launcherInputLock();
+        if (touchPoint.pressed) {
+            touched = true;
+            touchX = touchPoint.x;
+            touchY = touchPoint.y;
+        } else if (!trackingTouch) {
+            previousRequested = PrevPress || UpPress;
+            nextRequested = NextPress || DownPress;
+            selectRequested = SelPress;
+            backRequested = EscPress;
+        }
+        // Touch and its legacy heat-map flags are one atomic input sample.
+        resetGlobals();
+        launcherInputUnlock();
+        if (touched) {
+            trackingTouch = true;
+            LongPress = true; // poll held touches without the normal debounce delay
+            lastTouchAt = launcherMillis();
+            pendingHit = -1;
+            for (size_t i = 0; i < list.size(); ++i) {
+                if (list[i].contain(touchX, touchY)) {
+                    pendingHit = i;
+                    break;
+                }
+            }
+        } else if (trackingTouch && launcherMillis() - lastTouchAt >= 160) {
+            trackingTouch = false;
+            LongPress = false;
+            if (pendingHit >= 0) {
+                const auto &item = list[pendingHit];
+                if (item.name != "") {
+                    index = item.name.toInt();
+                    selectRequested = true;
+                } else if (item.text == "ESC") {
+                    escRequested = true;
+                } else {
+                    if (item.text == "+") index = max_idx + 1;
+                    if (item.text == "-") index = min_idx - 1;
+                    if (index < 0) index = 0;
+                    redraw = true;
+                }
+            }
+        }
+#else
         if (border == false) EscPress = false;
         if (touchPoint.pressed) {
             for (auto item : list) {
@@ -1353,8 +1480,13 @@ int loopOptions(std::vector<Option> &options, bool bright, uint16_t al, uint16_t
             }
             touchPoint.pressed = false;
         }
+#endif // LARGE_TOUCH_HOME
 #endif
+#if defined(HAS_TOUCH) && defined(LARGE_TOUCH_HOME)
+        if (previousRequested) {
+#else
         if (check(PrevPress) || check(UpPress)) {
+#endif
             if (index == 0) index = options.size() - 1;
             else if (index > 0) index--;
             redraw = true;
@@ -1402,26 +1534,43 @@ int loopOptions(std::vector<Option> &options, bool bright, uint16_t al, uint16_t
 #endif
     WAITING:
         /* DW Btn to next item */
+#if defined(HAS_TOUCH) && defined(LARGE_TOUCH_HOME)
+        if (nextRequested) {
+#else
         if (check(NextPress) || check(DownPress)) {
+#endif
             index++;
             if ((index + 1) > options.size()) index = 0;
             redraw = true;
         }
 
         /* Select and run function */
+#if defined(HAS_TOUCH) && defined(LARGE_TOUCH_HOME)
+        if (selectRequested) {
+            tft->fillScreen(BGCOLOR);
+#else
         if (check(SelPress)) {
             drawOptionsErase(coord);
+#endif
             options[index].operation();
             break;
         }
 
 #if defined(HAS_TOUCH)
+#if defined(LARGE_TOUCH_HOME)
+        if (escRequested || backRequested || returnToMenu || exit) {
+            LongPress = false;
+            return -1;
+        }
+        vTaskDelay(pdMS_TO_TICKS(10));
+#else
         if (border == false) {
             if (escRequested || returnToMenu || exit) return -1;
             EscPress = false; // swallow any stray heat-map ESC over the list rows
         } else {
             if (check(EscPress) || returnToMenu || exit) return -1;
         }
+#endif
 #else
         if (check(EscPress) || returnToMenu || exit) return -1;
 #endif
