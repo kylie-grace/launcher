@@ -25,6 +25,9 @@
 #include "soc/rtc_cntl_reg.h"
 #include "soc/usb_wrap_struct.h"
 #endif
+#if CONFIG_IDF_TARGET_ESP32S3 && ARDUINO_USB_CDC_ON_BOOT && ARDUINO_USB_MODE
+#include "hal/usb_serial_jtag_ll.h"
+#endif
 
 bool MassStorage::shouldStop = false;
 
@@ -172,6 +175,9 @@ void restoreUsbSerial() {
     LP_SYS.usb_ctrl.sw_usb_phy_sel = 0; // USB_SERIAL_JTAG -> FSLS PHY0 (Tab5 USB-C)
     usb_serial_jtag_ll_phy_enable_pad(true);
     vTaskDelay(pdMS_TO_TICKS(50));
+#elif CONFIG_IDF_TARGET_ESP32S3 && ARDUINO_USB_CDC_ON_BOOT && ARDUINO_USB_MODE
+    // HWCDC.begin() enables Serial/JTAG but does not reclaim the PHY mux from OTG.
+    usb_serial_jtag_ll_phy_enable_external(false);
 #endif
 #if ARDUINO_USB_CDC_ON_BOOT
     Serial.begin(115200);
