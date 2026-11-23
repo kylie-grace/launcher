@@ -6,6 +6,13 @@
 #include <Wire.h>
 #include <driver/gpio.h>
 #include <interface.h>
+#if defined(HAS_TOUCH_SLEEP)
+#include "sd_functions.h"
+#include "serial_console.h"
+#include <atomic>
+#include <driver/rtc_io.h>
+#include <esp_sleep.h>
+#endif
 
 // ES3C28P — ESP32-S3 + 2.8" ILI9341V (SPI) + FT6336G capacitive touch (I2C).
 // The SD card is wired to the SDIO interface, not SPI; the pins live in
@@ -13,6 +20,13 @@
 
 // BOOT button (GPIO0) — the only physical key on the module, used as Esc.
 #define BOOT_BTN 0
+
+#if defined(HAS_TOUCH_SLEEP)
+// Cooperative pause, acknowledged only between complete input/I2C polls.
+// CAS prevents a cancelled request from receiving a late acknowledgement.
+static std::atomic<uint32_t> sleepInputState{0}; // 0 running, 1 requested, 2 quiescent
+static bool touchWakeReady = false;
+#endif
 
 static DeviceTouch touchCfg() {
     DeviceTouch cfg;
@@ -33,6 +47,14 @@ static DeviceTouch touchCfg() {
 }
 
 void _setup_gpio() {
+#if defined(HAS_TOUCH_SLEEP)
+    // EXT0 selects the RTC mux. Restore digital input on every wake, including
+    // repeated sleep cycles, before SensorLib configures the same IRQ pad.
+    gpio_deep_sleep_hold_dis();
+    rtc_gpio_deinit(static_cast<gpio_num_t>(TOUCH_INT));
+    launcherGpioInputPullup(TOUCH_INT);
+    gpio_hold_dis(static_cast<gpio_num_t>(AUDIO_EN_PIN));
+#endif
     // A previous app can retain these pads across deep sleep. Reclaim them
     // before display/touch initialization so wake-up cannot leave them held off.
     gpio_hold_dis(static_cast<gpio_num_t>(TFT_BL));
@@ -61,13 +83,21 @@ void _post_setup_gpio() {
 
     // Capacitive touch. Raise the touch threshold (chip default ~22) to
     // reduce phantom touches when the module sits in a case.
+#if defined(HAS_TOUCH_SLEEP)
+    touchWakeReady = hal_touch_init(touchCfg());
+#else
     hal_touch_init(touchCfg());
+#endif
     hal_touch_set_threshold(40);
 }
 
 void _setBrightness(uint8_t brightval) { hal_bright_set(TFT_BL, brightval); }
 
 void InputHandler(void) {
+#if defined(HAS_TOUCH_SLEEP)
+    uint32_t requested = 1;
+    if (sleepInputState.compare_exchange_strong(requested, 2) || requested == 2) return;
+#endif
     static long tm = launcherMillis();
     if (launcherMillis() - tm > 250 || LongPress) {
         LTouchPoint t;
@@ -84,6 +114,97 @@ void InputHandler(void) {
         }
     }
 }
+
+#if defined(HAS_TOUCH_SLEEP)
+bool sleepForTouch() {
+    const auto irq = static_cast<gpio_num_t>(TOUCH_INT);
+    if (!touchWakeReady || !rtc_gpio_is_valid_gpio(irq) || !xHandle ||
+        xTaskGetCurrentTaskHandle() == xHandle || !launcherSerialTryPause())
+        return false;
+    // Read the boot policy only after excluding a concurrent settings command.
+    if (DDLB) {
+        launcherSerialResume();
+        return false;
+    }
+
+    const bool wasSleeping = isSleeping;
+    const bool wasMounted = sdcardMounted;
+    bool rtcOwned = false, wakeArmed = false, blDetached = false, deepHold = false;
+    bool blHeld = false, rstHeld = false, audioHeld = false;
+    isSleeping = true; // prevents the input task's idle dimmer changing PWM
+    sleepInputState = 1;
+
+    auto cancel = [&]() {
+        if (wakeArmed) esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_EXT0);
+        if (deepHold) gpio_deep_sleep_hold_dis();
+        if (blHeld) gpio_hold_dis(static_cast<gpio_num_t>(TFT_BL));
+        if (rstHeld) gpio_hold_dis(static_cast<gpio_num_t>(TOUCH_RST));
+        if (audioHeld) gpio_hold_dis(static_cast<gpio_num_t>(AUDIO_EN_PIN));
+        if (rtcOwned) {
+            rtc_gpio_deinit(irq);
+            launcherGpioInputPullup(TOUCH_INT);
+        }
+        if (wasMounted && !sdcardMounted) setupSdCard(); // never auto-formats
+        if (blDetached) hal_bright_attach(TFT_BL);
+        hal_bright_set(TFT_BL, isScreenOff ? 0 : dimmer ? 5 : bright);
+        isSleeping = wasSleeping;
+        sleepInputState = 0;
+        launcherSerialResume();
+        return false;
+    };
+
+    const uint32_t pauseAt = launcherMillis();
+    while (sleepInputState.load() != 2 && launcherMillis() - pauseAt < 500) launcherDelayMs(1);
+    if (sleepInputState.load() != 2) return cancel();
+
+    // FT6X36 initialization uses SensorLib interruptPolling(): G_MODE=0. Keep
+    // the controller active; its sleep() requires reset and cannot touch-wake.
+    // Allow the activating finger to lift, then require a stable released IRQ.
+    uint32_t releasedAt = launcherMillis();
+    const uint32_t releaseDeadline = releasedAt;
+    while (launcherMillis() - releasedAt < 100) {
+        if (launcherGpioRead(TOUCH_INT) == LOW) releasedAt = launcherMillis();
+        if (launcherMillis() - releaseDeadline >= 1000) return cancel();
+        launcherDelayMs(5);
+    }
+
+    if (rtc_gpio_init(irq) != ESP_OK) return cancel();
+    rtcOwned = true;
+    if (rtc_gpio_set_direction(irq, RTC_GPIO_MODE_INPUT_ONLY) != ESP_OK ||
+        rtc_gpio_pullup_en(irq) != ESP_OK || rtc_gpio_pulldown_dis(irq) != ESP_OK ||
+        rtc_gpio_get_level(irq) == LOW || esp_sleep_enable_ext0_wakeup(irq, 0) != ESP_OK)
+        return cancel();
+    wakeArmed = true;
+
+    // Home has no open file operations; the held console guard excludes its
+    // background installer/settings commands. Cleanly unmount before CPU sleep.
+    if (sdcardMounted) {
+        SDM.end();
+        sdcardMounted = false;
+    }
+    launcherConsoleFlush();
+    neopixelWrite(RGB_LED_PIN, 0, 0, 0);
+    launcherGpioOutput(AUDIO_EN_PIN);
+    launcherGpioWrite(AUDIO_EN_PIN, HIGH);
+    launcherGpioOutput(TOUCH_RST);
+    launcherGpioWrite(TOUCH_RST, HIGH);
+    hal_bright_set(TFT_BL, 0);
+    ledcDetach(TFT_BL);
+    blDetached = true;
+    launcherGpioOutput(TFT_BL);
+    launcherGpioWrite(TFT_BL, LOW);
+    blHeld = gpio_hold_en(static_cast<gpio_num_t>(TFT_BL)) == ESP_OK;
+    rstHeld = gpio_hold_en(static_cast<gpio_num_t>(TOUCH_RST)) == ESP_OK;
+    audioHeld = gpio_hold_en(static_cast<gpio_num_t>(AUDIO_EN_PIN)) == ESP_OK;
+    if (!blHeld || !rstHeld || !audioHeld || rtc_gpio_get_level(irq) == LOW) return cancel();
+    gpio_deep_sleep_hold_en();
+    deepHold = true;
+    // A new touch after this check simply causes an immediate legitimate wake.
+    // DDLB=false routes that wake through existing keyboot to Launcher's home.
+    esp_deep_sleep_start();
+    return cancel(); // defensive only: the hardware call normally never returns
+}
+#endif
 
 void powerOff() {
     neopixelWrite(RGB_LED_PIN, 0, 0, 0);

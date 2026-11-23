@@ -11,6 +11,7 @@
 #include "sd_functions.h"
 #include "settings.h"
 #include "webInterface.h"
+#include <interface.h>
 
 #include <algorithm>
 
@@ -132,11 +133,18 @@ std::vector<MenuOptions> controlsFor(
     controls.push_back({"Tools", "USB & advanced", []() { showTools(); }});
     controls.back().setCoords(36 + buttonWidth * 2, footerY, buttonWidth, 44);
 
+#if defined(HAS_TOUCH_SLEEP)
+    controls.push_back({"Sleep", "", []() {
+                            if (!sleepForTouch()) displayError("Could not sleep. Try again.");
+                        }});
+    controls.back().setCoords(width - 60, 4, 44, 44);
+#endif
+
     if (pages > 1) {
         controls.push_back({"<", "", [&page]() { --page; }, page > 0});
-        controls.back().setCoords(width - 142, 8, 44, 44);
+        controls.back().setCoords(width - 188, 4, 44, 44);
         controls.push_back({">", "", [&page]() { ++page; }, page + 1 < pages});
-        controls.back().setCoords(width - 60, 8, 44, 44);
+        controls.back().setCoords(width - 112, 4, 44, 44);
     }
     return controls;
 }
@@ -151,13 +159,14 @@ void drawHome(
     const int appCount = std::min(appsPerPage(), static_cast<int>(apps.size()) - page * appsPerPage());
     tft->fillScreen(BGCOLOR);
     tft->fillRoundRect(16, 14, 5, 24, 2, ALCOLOR);
-    text("Launcher", 31, 13, 3, foreground);
+    const int titleSize = width < 400 && pages > 1 ? 2 : 3;
+    text("Launcher", 31, titleSize == 3 ? 13 : 17, titleSize, foreground);
     text("Choose an app", 18, 47, 1, muted);
     const String count = String(static_cast<unsigned>(apps.size())) +
                          (apps.size() == 1 ? " app installed" : " apps installed");
     tft->setTextSize(1);
-    text(count, width - 18 - tft->textWidth(count), pages > 1 ? 54 : 47, 1, muted);
-    if (pages > 1) centered(String(page + 1) + "/" + String(pages), width - 79, 23, 1, muted);
+    text(count, width - 18 - tft->textWidth(count), 54, 1, muted);
+    if (pages > 1) centered(String(page + 1) + "/" + String(pages), width - 128, 22, 1, muted);
 
     if (apps.empty()) {
         tft->fillRoundRect(16, 70, width - 32, homeHeight() - 140, 10,
@@ -186,6 +195,11 @@ void drawHome(
             const int arrowY = item.y + item.h / 2;
             tft->drawLine(arrowX - 5, arrowY - 7, arrowX + 2, arrowY, ALCOLOR);
             tft->drawLine(arrowX + 2, arrowY, arrowX - 5, arrowY + 7, ALCOLOR);
+        } else if (item.name == "Sleep") {
+            const int cx = item.x + item.w / 2;
+            const int cy = item.y + item.h / 2;
+            tft->fillCircle(cx, cy, 11, item.active ? ALCOLOR : muted);
+            tft->fillCircle(cx + 5, cy - 4, 10, surface);
         } else if (item.text.isEmpty()) {
             centered(item.name, item.x + item.w / 2, item.y + 11, 2, labelColor);
         } else {

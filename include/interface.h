@@ -45,6 +45,12 @@ void InputHandler(void);
 **********************************************************************/
 void powerOff();
 
+#if defined(HAS_TOUCH_SLEEP)
+// Deep sleep with a board-qualified touch wake source. Returns false if busy
+// or unable to arm safely; successful sleep restarts through the bootloader.
+bool sleepForTouch();
+#endif
+
 /*********************************************************************
 ** Function: reboot
 ** location: mykeyboard.cpp

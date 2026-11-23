@@ -18,6 +18,13 @@
 #include <esp_ota_ops.h>
 #include <globals.h>
 #include <vector>
+#if defined(HAS_TOUCH_SLEEP)
+#include <mutex>
+
+static std::mutex serialCommandMutex;
+bool launcherSerialTryPause() { return serialCommandMutex.try_lock(); }
+void launcherSerialResume() { serialCommandMutex.unlock(); }
+#endif
 
 // ---------------------------------------------------------------------------
 // Serial command grammar (one command per line, space separated tokens):
@@ -956,6 +963,13 @@ static void printHelp() {
 }
 
 static void handleSerialCommand(const String &line) {
+#if defined(HAS_TOUCH_SLEEP)
+    std::unique_lock<std::mutex> commandLock(serialCommandMutex, std::try_to_lock);
+    if (!commandLock.owns_lock()) {
+        launcherConsolePrintln("ERR sleep in progress");
+        return;
+    }
+#endif
     String settingsJson;
     if (stripCommandPrefix(line, "settings set ", settingsJson)) {
         handleSettingsLoadCommand(settingsJson);

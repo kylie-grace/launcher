@@ -7,4 +7,11 @@
 // for the command grammar.
 void taskSerialConsole(void *parameter);
 
+#if defined(HAS_TOUCH_SLEEP)
+// Exclude host commands (including firmware writes) while preparing touch sleep.
+// The caller must resume on failure; successful sleep resets the process on wake.
+bool launcherSerialTryPause();
+void launcherSerialResume();
+#endif
+
 #endif

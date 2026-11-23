@@ -189,3 +189,22 @@ This is staging, not rollback or atomic updating; `overwrite` replaces the old
 slot bytes. Retain verified host images/data before updating. Never send a factory
 image through this raw-app command. Qualification is recorded in the umbrella
 project rather than inferred from a successful compile.
+
+## Launcher moon button
+
+The title-row moon control has a 44 × 44 pixel touch target. On this profile,
+`HAS_TOUCH_SLEEP` enables deep sleep with FT6336U IRQ17 as an active-low EXT0 wake
+source. The touch controller stays powered and scanning; its controller-sleep
+command is deliberately unused. Backlight45 is held low, touch reset18 high and
+audio enable1 high. The SD mount closes before sleeping. Input polling pauses
+between complete I2C transactions, and a console guard refuses sleep while a host
+command (including installation) is active. An unavailable touch controller,
+unreleased IRQ or failed preparation leaves the unit awake.
+
+A touch wakes through the existing bootloader into Launcher. This is a restart,
+not resume at the previous program counter. Existing home-entry release gating
+consumes the wake contact before allowing a new app selection. RTC IRQ ownership
+and retained output pads are released on startup to support repeated cycles.
+No partition, app-selection or theme change is needed. Measured sleep current
+is not established. Build and physical qualification are recorded separately in
+the coordinating project's TESTING/STATUS and issue9.
