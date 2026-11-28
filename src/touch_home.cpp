@@ -215,7 +215,7 @@ std::vector<MenuOptions> controlsFor(
 
 void drawHome(
     const std::vector<LauncherAppMetadata> &apps, const std::vector<MenuOptions> &controls,
-    int selected, int page, int pages
+    int selected, int pressedIndex, int page, int pages
 ) {
     const int width = tftWidth;
     const uint16_t foreground = getComplementaryColor(BGCOLOR);
@@ -248,8 +248,10 @@ void drawHome(
     for (size_t i = 0; i < controls.size(); ++i) {
         const auto &item = controls[i];
         const bool focused = static_cast<int>(i) == selected && item.active;
-        const uint16_t surface = blend(BGCOLOR, focused ? ALCOLOR : foreground, focused ? 15 : 6);
-        const uint16_t outline = focused ? ALCOLOR : blend(BGCOLOR, foreground, 20);
+        const bool appCard = static_cast<int>(i) < appCount;
+        const bool emphasized = appCard ? static_cast<int>(i) == pressedIndex && item.active : focused;
+        const uint16_t surface = blend(BGCOLOR, emphasized ? ALCOLOR : foreground, emphasized ? 15 : 6);
+        const uint16_t outline = appCard || focused ? ALCOLOR : blend(BGCOLOR, foreground, 20);
         const uint16_t labelColor = item.active ? foreground : blend(BGCOLOR, foreground, 30);
         tft->fillRoundRect(item.x, item.y, item.w, item.h, 9, surface);
         tft->drawRoundRect(item.x, item.y, item.w, item.h, 9, outline);
@@ -305,7 +307,7 @@ void launcherTouchHome() {
 
     while (true) {
         if (redraw) {
-            drawHome(apps, controls, selected, page, pages);
+            drawHome(apps, controls, selected, trackingTouch ? pendingTouch : -1, page, pages);
             redraw = false;
         }
 #if defined(ANALOG_BAT_PIN)
@@ -346,6 +348,7 @@ void launcherTouchHome() {
 
         int activate = -1;
         if (touched) {
+            const int previouslyPressed = trackingTouch ? pendingTouch : -1;
             trackingTouch = true;
             LongPress = true; // asks the shared board input handler to poll held touches
             lastTouchAt = launcherMillis();
@@ -358,11 +361,14 @@ void launcherTouchHome() {
                     break;
                 }
             }
+            if (pendingTouch != previouslyPressed) redraw = true;
         } else if (trackingTouch) {
             if (launcherMillis() - lastTouchAt >= kTouchReleaseQuietMs) {
                 trackingTouch = false;
                 LongPress = false;
                 activate = pendingTouch;
+                pendingTouch = -1;
+                redraw = true;
                 clearInput();
             }
         } else {
