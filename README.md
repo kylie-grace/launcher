@@ -1,3 +1,5 @@
+> **Freenove / Launcher integration:** read [FREENOVE_PLATFORM.md](FREENOVE_PLATFORM.md) for this branch's changes, build identity, license boundaries and actual qualification. Upstream documentation is preserved below.
+
 # Launcher
 Application launcher for M5Stack, Lilygo, SeeedStudio, Waveshare, CYD, Marauder, and many other ESP32 devices.
 
@@ -520,5 +522,3 @@ Things that need to be done in future updates
 * 1.0.1:
      * Fixed black screen and keyboard capture on Cardputer.
 </details>
-
-
