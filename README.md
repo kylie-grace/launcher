@@ -1,4 +1,17 @@
-> **Freenove / Launcher integration:** read [FREENOVE_PLATFORM.md](FREENOVE_PLATFORM.md) for this branch's changes, build identity, license boundaries and actual qualification. Upstream documentation is preserved below.
+# Launcher — Freenove FNK0104S edition
+
+This maintained source edition supports the Freenove touchscreen platform.
+Read [changes, build instructions and qualification](FREENOVE_PLATFORM.md) for this component's integration, tested version and limitations.
+
+**Recorded status:** Installed; owner accepts home, touch, sleep and return
+
+**Upstream:** [bmorcelli/Launcher](https://github.com/bmorcelli/Launcher). Original authorship, Git history and license notices are retained.
+
+**Source license:** `MIT`. Dependencies and assets retain their separate terms.
+
+---
+
+## Preserved README
 
 # Launcher
 Application launcher for M5Stack, Lilygo, SeeedStudio, Waveshare, CYD, Marauder, and many other ESP32 devices.
@@ -522,3 +535,5 @@ Things that need to be done in future updates
 * 1.0.1:
      * Fixed black screen and keyboard capture on Cardputer.
 </details>
+
+
