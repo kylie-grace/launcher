@@ -13,6 +13,8 @@ Read [changes, build instructions and qualification](FREENOVE_PLATFORM.md) for t
 
 [Support for this fork](SUPPORT_FREENOVE.md) · [Contributing to this edition](CONTRIBUTING_FREENOVE.md)
 
+[Maintained repository](https://github.com/kylie-grace/launcher) · [Platform handbook](https://github.com/kylie-grace/esp32-platform)
+
 **Upstream:** [bmorcelli/Launcher](https://github.com/bmorcelli/Launcher). Original authorship, Git history and license notices are retained.
 
 **Source license:** `MIT`. Dependencies and assets retain their separate terms.
