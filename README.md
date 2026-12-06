@@ -5,6 +5,14 @@ Read [changes, build instructions and qualification](FREENOVE_PLATFORM.md) for t
 
 **Recorded status:** Installed; owner accepts home, touch, sleep and return
 
+## What this edition adds
+
+- Select installed apps from larger touch cards, with a selectable accent including electric pink.
+- Keep a microSD firmware library and use Launcher's existing dynamic app allocation.
+- Reuse the FNK0104S board HAL, warm display/USB handoff, sleep/wake and estimated battery UI.
+
+[Support for this fork](SUPPORT_FREENOVE.md) · [Contributing to this edition](CONTRIBUTING_FREENOVE.md)
+
 **Upstream:** [bmorcelli/Launcher](https://github.com/bmorcelli/Launcher). Original authorship, Git history and license notices are retained.
 
 **Source license:** `MIT`. Dependencies and assets retain their separate terms.
