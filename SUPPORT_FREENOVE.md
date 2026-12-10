@@ -1,6 +1,6 @@
 # Support: Launcher for Freenove
 
-[Maintained repository](https://github.com/kylie-grace/launcher) · [Platform handbook](https://github.com/kylie-grace/esp32-platform)
+[Maintained repository](https://github.com/kylie-grace/launcher)
 
 Report this edition's changes in [this maintained repository](https://github.com/kylie-grace/launcher/issues) when its Issues feature is enabled.
 
