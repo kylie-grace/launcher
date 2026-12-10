@@ -19,7 +19,7 @@ Read [changes, build instructions and qualification](FREENOVE_PLATFORM.md) for t
 
 **Codex-assisted engineering under the owner's direction.** [Credits and original authorship](CREDITS_FREENOVE.md).
 
-[Maintained repository](https://github.com/kylie-grace/launcher)
+[Maintained repository](https://github.com/kylie-grace/launcher) · [Platform handbook](https://github.com/kylie-grace/freenove-app-deck)
 
 **Upstream:** [bmorcelli/Launcher](https://github.com/bmorcelli/Launcher). Original authorship, Git history and license notices are retained.
 
